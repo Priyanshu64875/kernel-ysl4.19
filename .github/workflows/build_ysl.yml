@@ -1,0 +1,85 @@
+name: Build YSL Kernel (4.19 + KSU-Next + SuSFS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: "Variant to build (KSU, NonKSU, or both via workflow matrix)"
+        required: false
+        default: "KSU"
+  push:
+    branches:
+      - main
+      - master
+      - "mi8953/**"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [KSU, NonKSU]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set Swap Space
+        uses: pierotofy/set-swap-space@master
+        with:
+          swap-size-gb: 4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y \
+            bc bison flex cpio zip unzip curl wget zstd tar make \
+            build-essential libssl-dev libelf-dev zlib1g-dev liblz4-tool \
+            python3 gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi \
+            gcc-arm-linux-gnueabihf binutils dos2unix kmod ccache
+
+      - name: Setup ZyC Clang 12
+        run: |
+          mkdir -p clang-zyc
+          CLANG_URL="$(curl -fsSL https://raw.githubusercontent.com/ZyCromerZ/Clang/main/Clang-12-link.txt)"
+          curl -fsSL "$CLANG_URL" -o clang-zyc/zyc-clang.tar.gz
+          tar -xf clang-zyc/zyc-clang.tar.gz -C clang-zyc
+          rm -f clang-zyc/zyc-clang.tar.gz
+
+      - name: Build kernel (${{ matrix.variant }})
+        env:
+          KBUILD_BUILD_USER: "YSL"
+          KBUILD_BUILD_HOST: "Asterarium"
+        run: |
+          set -o pipefail
+          mkdir -p logs
+          chmod +x build_ysl.sh
+          bash build_ysl.sh "${{ matrix.variant }}" 2>&1 | tee "logs/build-${{ matrix.variant }}.txt"
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ matrix.variant }}
+          path: logs/build-${{ matrix.variant }}.txt
+          retention-days: 30
+
+      - name: Upload AnyKernel3 flashable zip
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: anykernel-zip-${{ matrix.variant }}
+          path: AnyKernel/*.zip
+          retention-days: 30
+
+      - name: Upload Image.gz-dtb
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernel-image-${{ matrix.variant }}
+          path: out/arch/arm64/boot/Image.gz-dtb
+          retention-days: 30

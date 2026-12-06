@@ -85,6 +85,8 @@ modules.builtin
 !.mailmap
 !.cocciconfig
 !.clang-format
+!.github/
+!.github/**
 
 #
 # Generated include files
@@ -139,3 +141,10 @@ kernel/configs/android-*.cfg
 #Ignoring Android.bp link file
 #
 Android.bp
+/out/
+/AnyKernel/
+/logs/
+/clang-zyc/
+/builds/
+/offline_cache/
+/dist/

@@ -2823,6 +2823,22 @@ static enum flash_area fwu_go_nogo (void)
 		goto exit;
 	}
 
+	/*
+	 * Aftermarket panels (e.g. KW replacements) carry a config ID that
+	 * legitimately differs from the stock image. Reflashing UI config in
+	 * that case wedges the controller (fwu_wait_for_idle timeout, F01
+	 * query failure) and leaves the touch driver dead. Skip the config
+	 * compare when the DT disables it; genuine firmware updates still go
+	 * through the image_fw_id > device_fw_id path above.
+	 */
+	if (rmi4_data->hw_if->board_data->disable_config_update) {
+		dev_info (rmi4_data->pdev->dev.parent,
+				"%s: UI config update disabled, skipping config compare\n",
+				__func__);
+		flash_area = NONE;
+		goto exit;
+	}
+
 	/* Get device config ID */
 	retval = fwu_get_device_config_id ();
 	if (retval < 0) {

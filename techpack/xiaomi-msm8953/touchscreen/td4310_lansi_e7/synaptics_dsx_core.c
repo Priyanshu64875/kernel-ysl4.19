@@ -4050,6 +4050,8 @@ static int synaptics_rmi4_reset_device (struct synaptics_rmi4_data *rmi4_data,
 {
 	int retval;
 	struct synaptics_rmi4_exp_fhandler *exp_fhandler;
+	const struct synaptics_dsx_board_data *bdata =
+			rmi4_data->hw_if->board_data;
 
 	mutex_lock (&(rmi4_data->rmi4_reset_mutex));
 
@@ -4068,6 +4070,30 @@ static int synaptics_rmi4_reset_device (struct synaptics_rmi4_data *rmi4_data,
 	synaptics_rmi4_empty_fn_list (rmi4_data);
 
 	retval = synaptics_rmi4_query_device (rmi4_data);
+	if (retval < 0 && bdata->reset_gpio >= 0) {
+		/*
+		 * The controller stopped responding to the software reset
+		 * (typical for aftermarket panels right after a power
+		 * cycle). Toggle the hardware reset line and try again
+		 * instead of leaving the driver with an empty function list.
+		 */
+		dev_err (rmi4_data->pdev->dev.parent,
+				"%s: Query failed, issuing hardware reset\n",
+				__func__);
+		gpio_set_value (bdata->reset_gpio, bdata->reset_on_state);
+		msleep (bdata->reset_active_ms);
+		gpio_set_value (bdata->reset_gpio, !bdata->reset_on_state);
+		msleep (bdata->reset_delay_ms);
+		rmi4_data->current_page = MASK_8BIT;
+		if (rmi4_data->hw_if->ui_hw_init) {
+			retval = rmi4_data->hw_if->ui_hw_init (rmi4_data);
+			if (retval < 0)
+				dev_err (rmi4_data->pdev->dev.parent,
+						"%s: ui_hw_init failed after hardware reset\n",
+						__func__);
+		}
+		retval = synaptics_rmi4_query_device (rmi4_data);
+	}
 	if (retval < 0) {
 		dev_err (rmi4_data->pdev->dev.parent,
 				"%s: Failed to query device\n",
@@ -4904,6 +4930,24 @@ static int synaptics_rmi4_resume (struct device *dev)
 
 	synaptics_rmi4_sleep_enable (rmi4_data, false);
 	synaptics_rmi4_irq_enable (rmi4_data, true, false);
+
+	/*
+	 * The controller may have power-cycled while the screen was off
+	 * (attention edge missed while the IRQ was disabled). Poll the
+	 * device status once and reinitialize if it came up unconfigured,
+	 * otherwise touch stays dead until the next edge.
+	 */
+	{
+		int read_retval;
+		struct synaptics_rmi4_f01_device_status status;
+
+		read_retval = synaptics_rmi4_reg_read (rmi4_data,
+				rmi4_data->f01_data_base_addr,
+				status.data, sizeof (status.data));
+		if (read_retval >= 0 && status.unconfigured &&
+				!status.flash_prog)
+			synaptics_rmi4_reinit_device (rmi4_data);
+	}
 
 #ifdef SYNAPTICS_ESD_CHECK
 		printk ("SYNAPTICS_ESD_CHECK is on\n");

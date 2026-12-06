@@ -84,6 +84,7 @@ struct synaptics_dsx_button_map {
  * @bus_reg_name: pointer to name of regulator for bus pullup control
  * @cap_button_map: pointer to 0D button map
  * @vir_button_map: pointer to virtual button map
+ * @disable_config_update: skip UI config-only reflash on config mismatch
  */
 struct synaptics_dsx_board_data {
 	bool x_flip;
@@ -115,6 +116,7 @@ struct synaptics_dsx_board_data {
 	struct synaptics_dsx_button_map *cap_button_map;
 	struct synaptics_dsx_button_map *vir_button_map;
 	const char *fw_name;
+	bool disable_config_update;
 };
 #endif
 #endif
