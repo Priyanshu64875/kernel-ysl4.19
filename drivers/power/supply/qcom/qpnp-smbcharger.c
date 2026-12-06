@@ -4371,7 +4371,7 @@ static int force_9v_hvdcp(struct smbchg_chip *chip)
  * which votes 100mA, so if nothing above the suspend current was requested
  * by now there is no host and this is a dumb charger.
  */
-#define SDP_FLOAT_CHECK_MS	6000
+#define SDP_FLOAT_CHECK_MS	3000
 #define FLOAT_CHARGER_ICL_MA	1000
 static void smbchg_sdp_float_work(struct work_struct *work)
 {

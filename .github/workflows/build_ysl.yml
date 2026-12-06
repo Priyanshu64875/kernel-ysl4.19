@@ -145,8 +145,8 @@ jobs:
           - Restored 32-bit legacy camera HAL compatibility (`VIDIOC_MSM_SENSOR_CFG_LEGACY32`, `VIDIOC_MSM_SENSOR_INIT_CFG_LEGACY32`, `ION_IOC_SYNC`, and 32-bit compat ION cache ioctls).
 
           ### Charging & USB Detection Fixes (`qpnp-smbcharger` + `ysl/battery.dtsi`)
-          - Restored `smbchg_sdp_float_work` (6s host enumeration guard) so dumb/floating wall chargers switch cleanly to `1000 mA` DCP instead of getting suspended at `2 mA` ("Slow charging"), without blocking slow PC USB ADB enumeration.
-          - Fixed `ysl/battery.dtsi` PMI8940 DT properties: restored `dpdm-supply = <&qusb_phy>`, `qcom,hvdcp-disable`, `qcom,micro-usb`, fixed `qcom,rparasitic-uohm` typo, raised `qcom,thermal-mitigation` ceiling from `1500 mA` to `2000 mA`, and restored `qcom,fastchg-current-ma = <2000>`, `qcom,autoadjust-vfloat`, and `qcom,dc-psy-type = "Mains"`.
+          - Restored `smbchg_sdp_float_work` (3s host enumeration guard) so dumb/floating wall chargers switch cleanly to `1000 mA` DCP instead of getting suspended at `2 mA` ("Slow charging"), without affecting PC USB host enumeration.
+          - Fixed `ysl/battery.dtsi` `qcom,rparasitic-uohm` typo (`100000`), explicitly set `qcom,fastchg-current-ma = <2000>`, and raised `qcom,thermal-mitigation` ceiling from `1500 mA` to `<2000 1000 800 500 200 0>` while preserving safe PMI8940 battery detection.
 
           ### Mobile Data IPv4 & Networking Stack
           - Enabled full Android 15–17 464XLAT (`clatd`) / eBPF kernel support (`CONFIG_NET_ACT_GACT`, `CONFIG_NET_ACT_MIRRED`, `CONFIG_NET_ACT_SKBEDIT`, `CONFIG_NET_SCH_MULTIQ`, `CONFIG_NET_SCH_NETEM`, `CONFIG_NET_SCH_FQ`, `CONFIG_NET_SCH_FQ_CODEL`, `CONFIG_NF_SOCKET_IPV4`, `CONFIG_NF_SOCKET_IPV6`, `IPV6_SIT`/`IPV6_TUNNEL`, `INET`/`INET6` XFRM modes, `CONFIG_BPF_STREAM_PARSER`).
