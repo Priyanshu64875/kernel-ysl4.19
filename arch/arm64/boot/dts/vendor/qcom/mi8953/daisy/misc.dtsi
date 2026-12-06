@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Copyright (c) 2015-2017, The Linux Foundation. All rights reserved.
+ * Copyright (C) 2018-2019 XiaoMi, Inc.
+ */
+
+&spi_6 {
+	status = "okay";
+};
+
+&spi_peel_ir {
+	status = "okay";
+};
+
+&led_aw2013 {
+	status = "okay";
+	awinic,alternate-i2c-addr = <0x46>;
+};
+
+&soc {
+	qcom,wcnss-wlan@0a000000 {
+		qcom,iris-vddrfa-voltage-level = <1380000 0 1380000>;
+	};
+};
