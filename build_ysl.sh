@@ -13,7 +13,7 @@ CLANG_DIR="${CLANG_DIR:-$ROOTDIR/clang-zyc}"
 OFFLINE="${OFFLINE:-0}"
 CLEAN="${CLEAN:-1}"
 USE_CCACHE="${USE_CCACHE:-0}"
-KERNEL_NAME="Asterarium-YSL"
+KERNEL_NAME="Snady-Kernel-v1"
 DEVICE="ysl"
 
 if [ -d "$CLANG_DIR/bin" ]; then
@@ -30,8 +30,8 @@ if [ "$USE_CCACHE" = "1" ] && command -v ccache >/dev/null 2>&1; then
     CC_BIN="ccache clang"
 fi
 
-export KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-builder}"
-export KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-ysl-ci}"
+export KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-Priyanshu}"
+export KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-Snady}"
 
 echo "[+] Preparing kernel config for variant: $VARIANT"
 if [ "$CLEAN" = "1" ]; then

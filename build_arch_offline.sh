@@ -25,7 +25,7 @@ OUTDIR="${OUTDIR:-$ROOTDIR/out}"
 BOOTDIR="$OUTDIR/arch/arm64/boot"
 DISTDIR="${DISTDIR:-$ROOTDIR/dist}"
 ANYKERNEL_DIR="${ANYKERNEL_DIR:-$ROOTDIR/AnyKernel}"
-KERNEL_NAME="Asterarium-YSL"
+KERNEL_NAME="Snady-Kernel-v1"
 DEVICE="ysl"
 JOBS="${JOBS:-$(nproc)}"
 
@@ -110,8 +110,8 @@ if [ "${LLVM_IAS:-0}" = "1" ]; then
     MAKE_ARGS+=("LLVM_IAS=1")
 fi
 
-export KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-$(whoami)}"
-export KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-archlinux}"
+export KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-Priyanshu}"
+export KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-Snady}"
 
 echo "[+] Toolchain:"
 echo "    clang : $(command -v clang) ($(clang --version | head -n1))"

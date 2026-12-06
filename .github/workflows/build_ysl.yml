@@ -1,4 +1,4 @@
-name: Build YSL Kernel (4.19 + KSU-Next + SuSFS)
+name: Build Snady Kernel (4.19 + KSU-Next + SuSFS)
 
 on:
   workflow_dispatch:
@@ -52,8 +52,8 @@ jobs:
 
       - name: Build kernel (${{ matrix.variant }})
         env:
-          KBUILD_BUILD_USER: "YSL"
-          KBUILD_BUILD_HOST: "Asterarium"
+          KBUILD_BUILD_USER: "Priyanshu"
+          KBUILD_BUILD_HOST: "Snady"
         run: |
           set -o pipefail
           mkdir -p logs
@@ -108,17 +108,63 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ls -lh release_assets/
-          TAG="ysl-4.19.325-$(date -u +%Y%m%d-%H%M)-${GITHUB_RUN_NUMBER}"
+          TAG="v1"
           cat <<'EOF' > release_notes.md
-          Redmi Y2 / S2 (`ysl`) Linux 4.19 Unified MI8953 kernel:
-          - Fixed SIM mobile data IPv4 / 464XLAT (`clatd`) & eBPF networking
-          - YSL camera sensor/CCI/VFE & TD4310 touch fixes
-          - Android 15/16/17 (Infinity X 4.2 A17) ready
-          - `KSU` zip: KernelSU-Next + SuSFS v1.5.5 (manual non-GKI hooks)
-          - `NonKSU` zip: Clean rootless build
+          # Snady Kernel v1 — Redmi Y2 / S2 (`ysl` / `mi8953`)
+
+          Built and maintained by **Priyanshu (`@Priyanshu64875`)**
+
+          ---
+
+          ## Kernel Overview & Specifications
+          - **Kernel Name:** Snady Kernel v1 (`-Snady-Kernel-v1`)
+          - **Linux Version:** `4.19.325-cip137-st21`
+          - **Target Device:** Xiaomi Redmi Y2 / Redmi S2 (`ysl` / `msm8953`)
+          - **ROM Compatibility:** Android 15 / 16 / 17 (including Infinity X 4.2 A17, EROFS + F2FS + Binder Freeze + eBPF `5.10.256` spoof)
+          - **Compiler:** ZyC Clang 12 + GNU/LLVM cross-toolchain
+
+          ## CPU, GPU & Clock Frequencies
+          - **CPU (`msm_cpufreq` / 8x Cortex-A53):** `652.8 MHz`, `1036.8 MHz`, `1401.6 MHz`, `1689.6 MHz`, `1804.8 MHz`, `1958.4 MHz`, `2016 MHz` (bins 0/2/6), `2150.4 MHz`, `2208 MHz` (bins 1/7)
+          - **CPU Governor & Boost:** `schedutil` (`CONFIG_CPU_FREQ_GOV_SCHEDUTIL=y`, `CONFIG_CPU_BOOST=y`), `CONFIG_HZ_100=y`
+          - **GPU (Adreno 506 `qcom,gpu-pwrlevels`):** `19.2 MHz`, `133.3 MHz`, `216 MHz`, `320 MHz`, `400 MHz`, `510 MHz`, `560 MHz`, `650 MHz` (Turbo max)
+          - **DDR Bus Bandwidth (`ddr_bw_opp_table` / `gpubw`):** `100 MHz` (`769 MB/s`) up to `930–931 MHz` (`7104 MB/s`)
+          - **Camera ISP (`ysl/camera.dtsi`):** VFE0/VFE1 nominal & turbo `540 MHz`, CCI clock source `37.5 MHz`, sensor MCLK `24 MHz`
+
+          ## Memory, Storage & Networking Stack
+          - **I/O Scheduler:** `BFQ` (`CONFIG_IOSCHED_BFQ=y`, `CONFIG_BFQ_GROUP_IOSCHED=y`)
+          - **ZRAM:** `LZ4` default compression + writeback + `ZSTD` support (`CONFIG_ZRAM_WRITEBACK=y`)
+          - **TCP Congestion Control:** `CUBIC` default (`BIC`, `Westwood`, `HTCP`, `BBR` compiled in) + WireGuard (`CONFIG_WIREGUARD=y`)
+          - **Filesystems:** `EROFS` (ZIP/LZ4 + per-CPU kthread), `F2FS` (inline crypt + security), `EXT4`, `exFAT`, `NTFS`, `SquashFS`, `OverlayFS`, `IncrementalFS`
+
+          ---
+
+          ## Changelog
+          ### Mobile Data IPv4 & Networking Fixes
+          - Fixed broken IPv4 / 464XLAT (`clatd`) SIM mobile data on Linux 4.19 by enabling missing Traffic Control (`CONFIG_NET_ACT_GACT`, `CONFIG_NET_ACT_MIRRED`, `CONFIG_NET_ACT_SKBEDIT`, `CONFIG_NET_SCH_MULTIQ`, `CONFIG_NET_SCH_NETEM`, `CONFIG_NET_SCH_FQ`, `CONFIG_NET_SCH_FQ_CODEL`), socket lookup (`CONFIG_NF_SOCKET_IPV4`, `CONFIG_NF_SOCKET_IPV6`), `DSCP`/`CT` netfilter targets, `IPV6_SIT`/`IPV6_TUNNEL`, `INET`/`INET6` XFRM modes, `CONFIG_BPF_STREAM_PARSER`, and cgroup net classid/prio.
+          - Fixed upstream `net/core/skmsg.c` `sk_psock_from_strp()` declaration order error when `CONFIG_BPF_STREAM_PARSER=y` is enabled.
+          - Kept `newuname` `5.10.256` spoof strictly for `bpfloader`, `netbpfload`, `netd`, and `uprobestats` isolated from SuSFS `susfs_spoof_uname()`.
+
+          ### YSL Hardware & Unified MI8953 Fixes
+          - **Camera:** Included `msm8953-camera-sensor-mtp.dtsi`, enabled `540 MHz` VFE clocks & `37.5 MHz` CCI clock source, updated `cam_vio` (`1.8V`) / `cam_vdig` (`1.175V`) voltages, and fixed front camera `eeprom2`/`eeprom3` (`s5k3p8sp`) power-sequence array length mismatch (`7` vs `8` elements).
+          - **Display / Touch:** Applied TD4310 aftermarket panel hardware-reset & resume recovery fix + `synaptics,disable-config-update` support.
+
+          ### Root, Hiding & Variants Included
+          - **`Snady-Kernel-v1-KSU-*.zip`:** Includes **KernelSU-Next** (`next-susfs_v1.5.5-v1.5.7`) + **SuSFS `v1.5.5`** using non-GKI manual hooks (`execveat`, `faccessat`, `sys_read`, `vfs_statx`, `input_event`, `devpts`) with `CONFIG_KPROBES=n`, backported `path_umount()` & `get_cred_rcu()`.
+          - **`Snady-Kernel-v1-NonKSU-*.zip`:** Clean rootless build without KernelSU/SuSFS.
+
+          ---
+
+          ## Flashing Notes
+          1. Back up your working `boot` partition in TWRP/OrangeFox before flashing.
+          2. Flash the `Snady-Kernel-v1-KSU` zip for root + hiding, or `Snady-Kernel-v1-NonKSU` for rootless.
           EOF
-          gh release create "$TAG" release_assets/*.zip \
-            --repo "${GITHUB_REPOSITORY}" \
-            --target "${GITHUB_SHA}" \
-            --title "Asterarium YSL 4.19 Kernel (#${GITHUB_RUN_NUMBER})" \
-            --notes-file release_notes.md
+          if gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload "$TAG" release_assets/*.zip --repo "${GITHUB_REPOSITORY}" --clobber
+            gh release edit "$TAG" --repo "${GITHUB_REPOSITORY}" --title "Snady Kernel v1 (YSL 4.19)" --notes-file release_notes.md
+          else
+            gh release create "$TAG" release_assets/*.zip \
+              --repo "${GITHUB_REPOSITORY}" \
+              --target "${GITHUB_SHA}" \
+              --title "Snady Kernel v1 (YSL 4.19)" \
+              --notes-file release_notes.md
+          fi
