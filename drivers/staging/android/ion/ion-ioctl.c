@@ -4,10 +4,11 @@
  */
 
 #include <linux/kernel.h>
+#include <linux/dma-buf.h>
+#include <linux/dma-mapping.h>
 #include <linux/file.h>
 #include <linux/fs.h>
 #include <linux/uaccess.h>
-#include <linux/dma-buf.h>
 
 #include "ion.h"
 #include "ion_system_secure_heap.h"
@@ -16,14 +17,89 @@
 #include "ion_legacy.h"
 #endif
 
+int ion_flush_buffer_fd(int fd, enum dma_data_direction dir)
+{
+	struct dma_buf *dmabuf;
+	struct ion_buffer *buffer;
+	struct scatterlist *sg;
+	struct device *dev;
+	int i;
+
+	dmabuf = dma_buf_get(fd);
+	if (IS_ERR(dmabuf))
+		return PTR_ERR(dmabuf);
+
+	buffer = dmabuf->priv;
+	if (!buffer || !buffer->sg_table) {
+		dma_buf_put(dmabuf);
+		return -EINVAL;
+	}
+
+	dev = buffer->dev->dev.this_device;
+
+	for_each_sg(buffer->sg_table->sgl, sg, buffer->sg_table->nents, i) {
+		if (dir == DMA_TO_DEVICE)
+			dma_sync_sg_for_device(dev, sg, 1, dir);
+		else if (dir == DMA_FROM_DEVICE)
+			dma_sync_sg_for_cpu(dev, sg, 1, dir);
+		else {
+			dma_sync_sg_for_cpu(dev, sg, 1, dir);
+			dma_sync_sg_for_device(dev, sg, 1, dir);
+		}
+	}
+
+	dma_buf_put(dmabuf);
+	return 0;
+}
+
+#ifdef CONFIG_ION_LEGACY
+int ion_legacy_cache_op(unsigned int mcmd, unsigned long uarg)
+{
+	struct ion_flush_data flush;
+	enum dma_data_direction dir;
+	unsigned int sz;
+	int fd;
+
+	if (_IOC_TYPE(mcmd) != ION_IOC_MSM_MAGIC)
+		return -ENOTTY;
+
+	switch (_IOC_NR(mcmd)) {
+	case 0:
+		dir = DMA_TO_DEVICE;
+		break;
+	case 1:
+		dir = DMA_FROM_DEVICE;
+		break;
+	case 2:
+		dir = DMA_BIDIRECTIONAL;
+		break;
+	default:
+		return -ENOTTY;
+	}
+
+	memset(&flush, 0, sizeof(flush));
+	sz = _IOC_SIZE(mcmd);
+	if (sz > sizeof(flush))
+		sz = sizeof(flush);
+	if (sz && copy_from_user(&flush, (void __user *)uarg, sz))
+		return -EFAULT;
+
+	fd = flush.handle;
+	if (!fd)
+		fd = flush.fd;
+
+	return ion_flush_buffer_fd(fd, dir);
+}
+#endif
+
 union ion_ioctl_arg {
 	struct ion_allocation_data allocation;
 	struct ion_heap_query query;
 	struct ion_prefetch_data prefetch_data;
+	struct ion_flush_data flush;
 #ifdef CONFIG_ION_LEGACY
-	struct ion_custom_data custom;
-	struct ion_flush_data flush_data;
 	struct ion_fd_data fd;
+	struct ion_custom_data custom;
 	struct ion_old_allocation_data old_allocation;
 	struct ion_handle_data handle;
 #endif
@@ -50,10 +126,6 @@ static unsigned int ion_ioctl_dir(unsigned int cmd)
 {
 	switch (cmd) {
 #ifdef CONFIG_ION_LEGACY
-	case ION_IOC_CLEAN_CACHES:
-	case ION_IOC_INV_CACHES:
-	case ION_IOC_CLEAN_INV_CACHES:
-	case ION_IOC_CUSTOM:
 	case ION_IOC_FREE:
 		return _IOC_WRITE;
 #endif
@@ -61,72 +133,6 @@ static unsigned int ion_ioctl_dir(unsigned int cmd)
 		return _IOC_DIR(cmd);
 	}
 }
-
-#ifdef CONFIG_ION_LEGACY
-long ion_legacy_cache_ioctl(unsigned int cmd, ion_user_handle_t handle,
-			    int fd, unsigned int offset, unsigned int length)
-{
-	struct dma_buf *dmabuf;
-	enum dma_data_direction direction;
-	int buffer_fd = fd >= 0 ? fd : handle;
-	int ret;
-
-	switch (cmd) {
-	case ION_IOC_CLEAN_CACHES:
-		direction = DMA_TO_DEVICE;
-		break;
-	case ION_IOC_INV_CACHES:
-		direction = DMA_FROM_DEVICE;
-		break;
-	case ION_IOC_CLEAN_INV_CACHES:
-		direction = DMA_BIDIRECTIONAL;
-		break;
-	default:
-		return -ENOTTY;
-	}
-
-	dmabuf = dma_buf_get(buffer_fd);
-	if (IS_ERR(dmabuf))
-		return PTR_ERR(dmabuf);
-
-	if (offset > dmabuf->size || length > dmabuf->size - offset) {
-		ret = -EINVAL;
-		goto out;
-	}
-
-	ret = dma_buf_begin_cpu_access_partial(dmabuf, direction, offset,
-					       length);
-	if (!ret)
-		ret = dma_buf_end_cpu_access_partial(dmabuf, direction, offset,
-						     length);
-out:
-	dma_buf_put(dmabuf);
-	return ret;
-}
-
-static long ion_legacy_custom_ioctl(const struct ion_custom_data *custom)
-{
-	struct ion_flush_data flush_data;
-
-	switch (custom->cmd) {
-	case ION_IOC_CLEAN_CACHES:
-	case ION_IOC_INV_CACHES:
-	case ION_IOC_CLEAN_INV_CACHES:
-		break;
-	default:
-		return -ENOTTY;
-	}
-
-	if (copy_from_user(&flush_data, (void __user *)custom->arg,
-			   sizeof(flush_data)))
-		return -EFAULT;
-
-	return ion_legacy_cache_ioctl(custom->cmd, flush_data.handle,
-				      flush_data.fd, flush_data.offset,
-				      flush_data.length);
-}
-#endif
-
 
 long ion_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 {
@@ -201,16 +207,19 @@ long ion_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 			return ret;
 		break;
 	}
-#ifdef CONFIG_ION_LEGACY
 	case ION_IOC_CLEAN_CACHES:
+		ret = ion_flush_buffer_fd(data.flush.fd,
+					  DMA_TO_DEVICE);
+		break;
 	case ION_IOC_INV_CACHES:
+		ret = ion_flush_buffer_fd(data.flush.fd,
+					  DMA_FROM_DEVICE);
+		break;
 	case ION_IOC_CLEAN_INV_CACHES:
-		return ion_legacy_cache_ioctl(cmd, data.flush_data.handle,
-					      data.flush_data.fd,
-					      data.flush_data.offset,
-					      data.flush_data.length);
-	case ION_IOC_CUSTOM:
-		return ion_legacy_custom_ioctl(&data.custom);
+		ret = ion_flush_buffer_fd(data.flush.fd,
+					  DMA_BIDIRECTIONAL);
+		break;
+#ifdef CONFIG_ION_LEGACY
 	case ION_OLD_IOC_ALLOC:
 	{
 		int fd;
@@ -243,6 +252,18 @@ long ion_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		break;
 	case ION_IOC_IMPORT:
 		data.fd.handle = data.fd.fd;
+		break;
+	case ION_IOC_SYNC:
+		if (data.fd.fd)
+			ret = ion_flush_buffer_fd(data.fd.fd,
+						  DMA_BIDIRECTIONAL);
+		else
+			ret = ion_flush_buffer_fd(data.fd.handle,
+						  DMA_BIDIRECTIONAL);
+		break;
+		case ION_IOC_CUSTOM:
+		ret = ion_legacy_cache_op(data.custom.cmd,
+					  data.custom.arg);
 		break;
 #endif
 	default:

@@ -142,7 +142,8 @@ kernel/configs/android-*.cfg
 #
 Android.bp
 /out/
-/AnyKernel/
+/AnyKernel/*.zip
+/AnyKernel/Image*
 /logs/
 /clang-zyc/
 /builds/

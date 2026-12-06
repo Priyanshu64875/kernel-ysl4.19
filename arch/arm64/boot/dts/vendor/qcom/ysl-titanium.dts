@@ -17,7 +17,6 @@
 #include "pmi8940.dtsi"
 #include "msm8953-mtp.dtsi"
 #include "msm8953-pmi8940.dtsi"
-#include "msm8953-camera-sensor-mtp.dtsi"
 
 #include "mi8953/common/common.dtsi"
 #include "mi8953/ysl/ysl.dtsi"

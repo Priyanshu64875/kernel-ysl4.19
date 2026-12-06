@@ -1,29 +1,3 @@
-&vfe0 {
-	max-clk-nominal = <540000000>;
-	max-clk-turbo = <540000000>;
-};
-
-&vfe1 {
-	max-clk-nominal = <540000000>;
-	max-clk-turbo = <540000000>;
-};
-
-&i2c_freq_100Khz {
-	qcom,cci-clk-src = <37500000>;
-};
-
-&i2c_freq_400Khz {
-	qcom,cci-clk-src = <37500000>;
-};
-
-&i2c_freq_custom {
-	qcom,cci-clk-src = <37500000>;
-};
-
-&i2c_freq_1Mhz {
-	qcom,cci-clk-src = <37500000>;
-};
-
 &soc {
 	/delete-node/ qcom,camera-flash;
 	led_flash0: qcom,camera-flash@0 {
@@ -88,8 +62,8 @@
 		cam_vdig-supply = <&pm8953_l2>;
 		cam_vaf-supply = <&pm8953_l17>;
 		qcom,cam-vreg-name = "cam_vio", "cam_vdig", "cam_vaf";
-		qcom,cam-vreg-min-voltage = <1800000 1175000 2850000>;
-		qcom,cam-vreg-max-voltage = <1800000 1175000 2850000>;
+		qcom,cam-vreg-min-voltage = <0 1225000 2850000>;
+		qcom,cam-vreg-max-voltage = <0 1225000 2850000>;
 		qcom,cam-vreg-op-mode = <0 105000 100000>;
 		qcom,gpio-no-mux = <0>;
 		pinctrl-names = "cam_default", "cam_suspend";
@@ -253,9 +227,9 @@
 		cam_vio-supply = <&pm8953_l6>;
 		cam_vana-supply = <&pm8953_l22>;
 		qcom,cam-vreg-name = "cam_vdig", "cam_vio", "cam_vana";
-		qcom,cam-vreg-min-voltage = <1200000 1800000 2800000>;
-		qcom,cam-vreg-max-voltage = <1200000 1800000 2800000>;
-		qcom,cam-vreg-op-mode = <200000 105000 80000>;
+		qcom,cam-vreg-min-voltage = <1200000 0 2800000>;
+		qcom,cam-vreg-max-voltage = <1200000 0 2800000>;
+		qcom,cam-vreg-op-mode = <200000 0 80000>;
 		pinctrl-names = "cam_default", "cam_suspend";
 		pinctrl-0 = <&cam_sensor_mclk2_default
 				&cam_sensor_front_default>;
@@ -306,9 +280,9 @@
 		cam_vio-supply = <&pm8953_l6>;
 		cam_vana-supply = <&pm8953_l22>;
 		qcom,cam-vreg-name = "cam_vdig", "cam_vio", "cam_vana";
-		qcom,cam-vreg-min-voltage = <1200000 1800000 2800000>;
-		qcom,cam-vreg-max-voltage = <1200000 1800000 2800000>;
-		qcom,cam-vreg-op-mode = <200000 105000 80000>;
+		qcom,cam-vreg-min-voltage = <1200000 0 2800000>;
+		qcom,cam-vreg-max-voltage = <1200000 0 2800000>;
+		qcom,cam-vreg-op-mode = <200000 0 80000>;
 		qcom,gpio-no-mux = <0>;
 		pinctrl-names = "cam_default", "cam_suspend";
 		pinctrl-0 = <&cam_sensor_mclk1_default
@@ -330,7 +304,6 @@
 			"CAM_VANA2";
 		qcom,cam-power-seq-type = "sensor_gpio",
 			"sensor_vreg",
-			"sensor_vreg",
 			"sensor_gpio",
 			"sensor_gpio",
 			"sensor_vreg",
@@ -344,8 +317,8 @@
 			"cam_vio",
 			"sensor_cam_mclk",
 			"sensor_gpio_reset";
-		qcom,cam-power-seq-cfg-val = <0 1 1 1 1 1 24000000 1>;
-		qcom,cam-power-seq-delay = <1 5 0 0 0 5 1 5>;
+		qcom,cam-power-seq-cfg-val = <0 1 1 1 1 24000000 1>;
+		qcom,cam-power-seq-delay = <1 5 0 0 5 1 5>;
 	        qcom,sensor-mode = <0>;
 		status = "ok";
 		clocks = <&clock_gcc clk_mclk1_clk_src>,
@@ -370,9 +343,9 @@
 		cam_vio-supply = <&pm8953_l6>;
 		cam_vana-supply = <&pm8953_l22>;
 		qcom,cam-vreg-name = "cam_vdig", "cam_vio", "cam_vana";
-		qcom,cam-vreg-min-voltage = <1200000 1800000 2800000>;
-		qcom,cam-vreg-max-voltage = <1200000 1800000 2800000>;
-		qcom,cam-vreg-op-mode = <200000 105000 80000>;
+		qcom,cam-vreg-min-voltage = <1200000 0 2800000>;
+		qcom,cam-vreg-max-voltage = <1200000 0 2800000>;
+		qcom,cam-vreg-op-mode = <200000 0 80000>;
 		qcom,gpio-no-mux = <0>;
 		pinctrl-names = "cam_default", "cam_suspend";
 		pinctrl-0 = <&cam_sensor_mclk1_default
@@ -394,7 +367,6 @@
 			"CAM_VANA2";
 		qcom,cam-power-seq-type = "sensor_gpio",
 			"sensor_vreg",
-			"sensor_vreg",
 			"sensor_gpio",
 			"sensor_gpio",
 			"sensor_vreg",
@@ -408,8 +380,8 @@
 			"cam_vio",
 			"sensor_cam_mclk",
 			"sensor_gpio_reset";
-		qcom,cam-power-seq-cfg-val = <0 1 1 1 1 1 24000000 1>;
-		qcom,cam-power-seq-delay = <1 5 0 0 0 5 1 5>;
+		qcom,cam-power-seq-cfg-val = <0 1 1 1 1 24000000 1>;
+		qcom,cam-power-seq-delay = <1 5 0 0 5 1 5>;
 		qcom,sensor-mode = <0>;
 		status = "ok";
 		clocks = <&clock_gcc clk_mclk1_clk_src>,
@@ -434,8 +406,8 @@
 		cam_vdig-supply = <&pm8953_l2>;
 		cam_vaf-supply = <&pm8953_l17>;
 		qcom,cam-vreg-name = "cam_vio", "cam_vdig", "cam_vaf";
-		qcom,cam-vreg-min-voltage = <1800000 1175000 2850000>;
-		qcom,cam-vreg-max-voltage = <1800000 1175000 2850000>;
+		qcom,cam-vreg-min-voltage = <0 1225000 2850000>;
+		qcom,cam-vreg-max-voltage = <0 1225000 2850000>;
 		qcom,cam-vreg-op-mode = <0 105000 100000>;
 		qcom,gpio-no-mux = <0>;
 		pinctrl-names = "cam_default", "cam_suspend";
@@ -600,9 +572,9 @@
 		cam_vio-supply = <&pm8953_l6>;
 		cam_vana-supply = <&pm8953_l22>;
 		qcom,cam-vreg-name = "cam_vdig", "cam_vio", "cam_vana";
-		qcom,cam-vreg-min-voltage = <1200000 1800000 2800000>;
-		qcom,cam-vreg-max-voltage = <1200000 1800000 2800000>;
-		qcom,cam-vreg-op-mode = <200000 105000 80000>;
+		qcom,cam-vreg-min-voltage = <1200000 0 2800000>;
+		qcom,cam-vreg-max-voltage = <1200000 0 2800000>;
+		qcom,cam-vreg-op-mode = <200000 0 80000>;
 		pinctrl-names = "cam_default", "cam_suspend";
 		pinctrl-0 = <&cam_sensor_mclk2_default
 				&cam_sensor_front_default>;
@@ -651,8 +623,8 @@
 		cam_vdig-supply = <&pm8953_l2>;
 		cam_vaf-supply = <&pm8953_l17>;
 		qcom,cam-vreg-name = "cam_vio", "cam_vdig", "cam_vaf";
-		qcom,cam-vreg-min-voltage = <1800000 1175000 2850000>;
-		qcom,cam-vreg-max-voltage = <1800000 1175000 2850000>;
+		qcom,cam-vreg-min-voltage = <0 1225000 2850000>;
+		qcom,cam-vreg-max-voltage = <0 1225000 2850000>;
 		qcom,cam-vreg-op-mode = <0 105000 100000>;
 		pinctrl-names = "cam_default", "cam_suspend";
 		pinctrl-0 = <&cam_sensor_mclk0_default
@@ -692,9 +664,9 @@
 		cam_vio-supply = <&pm8953_l6>;
 		cam_vana-supply = <&pm8953_l22>;
 		qcom,cam-vreg-name = "cam_vdig", "cam_vio", "cam_vana";
-		qcom,cam-vreg-min-voltage = <1200000 1800000 2800000>;
-		qcom,cam-vreg-max-voltage = <1200000 1800000 2800000>;
-		qcom,cam-vreg-op-mode = <200000 105000 80000>;
+		qcom,cam-vreg-min-voltage = <1200000 0 2800000>;
+		qcom,cam-vreg-max-voltage = <1200000 0 2800000>;
+		qcom,cam-vreg-op-mode = <200000 0 80000>;
 		pinctrl-names = "cam_default", "cam_suspend";
 		pinctrl-0 = <&cam_sensor_mclk2_default
 				&cam_sensor_front_default>;
@@ -729,9 +701,9 @@
 		cam_vio-supply = <&pm8953_l6>;
 		cam_vana-supply = <&pm8953_l22>;
 		qcom,cam-vreg-name = "cam_vdig", "cam_vio", "cam_vana";
-		qcom,cam-vreg-min-voltage = <1200000 1800000 2800000>;
-		qcom,cam-vreg-max-voltage = <1200000 1800000 2800000>;
-		qcom,cam-vreg-op-mode = <200000 105000 80000>;
+		qcom,cam-vreg-min-voltage = <1200000 0 2800000>;
+		qcom,cam-vreg-max-voltage = <1200000 0 2800000>;
+		qcom,cam-vreg-op-mode = <200000 0 80000>;
 		qcom,gpio-no-mux = <0>;
 		qcom,led-flash-src = <&led_flash1>;
 		pinctrl-names = "cam_default", "cam_suspend";

@@ -128,7 +128,7 @@ jobs:
           - **CPU Governor & Boost:** `schedutil` (`CONFIG_CPU_FREQ_GOV_SCHEDUTIL=y`, `CONFIG_CPU_BOOST=y`), `CONFIG_HZ_100=y`
           - **GPU (Adreno 506 `qcom,gpu-pwrlevels`):** `19.2 MHz`, `133.3 MHz`, `216 MHz`, `320 MHz`, `400 MHz`, `510 MHz`, `560 MHz`, `650 MHz` (Turbo max)
           - **DDR Bus Bandwidth (`ddr_bw_opp_table` / `gpubw`):** `100 MHz` (`769 MB/s`) up to `930–931 MHz` (`7104 MB/s`)
-          - **Camera ISP (`ysl/camera.dtsi`):** VFE0/VFE1 nominal & turbo `540 MHz`, CCI clock source `37.5 MHz`, sensor MCLK `24 MHz`
+          - **Camera Subsystems (`ysl/camera.dtsi`):** Matched `pm8953_l2` (`1.225V` `cam_vdig`), `led_flash0` flash binding, and sensor MCLK (`24 MHz`)
 
           ## Memory, Storage & Networking Stack
           - **I/O Scheduler:** `BFQ` (`CONFIG_IOSCHED_BFQ=y`, `CONFIG_BFQ_GROUP_IOSCHED=y`)
@@ -139,14 +139,24 @@ jobs:
           ---
 
           ## Changelog
-          ### Mobile Data IPv4 & Networking Fixes
-          - Fixed broken IPv4 / 464XLAT (`clatd`) SIM mobile data on Linux 4.19 by enabling missing Traffic Control (`CONFIG_NET_ACT_GACT`, `CONFIG_NET_ACT_MIRRED`, `CONFIG_NET_ACT_SKBEDIT`, `CONFIG_NET_SCH_MULTIQ`, `CONFIG_NET_SCH_NETEM`, `CONFIG_NET_SCH_FQ`, `CONFIG_NET_SCH_FQ_CODEL`), socket lookup (`CONFIG_NF_SOCKET_IPV4`, `CONFIG_NF_SOCKET_IPV6`), `DSCP`/`CT` netfilter targets, `IPV6_SIT`/`IPV6_TUNNEL`, `INET`/`INET6` XFRM modes, `CONFIG_BPF_STREAM_PARSER`, and cgroup net classid/prio.
-          - Fixed upstream `net/core/skmsg.c` `sk_psock_from_strp()` declaration order error when `CONFIG_BPF_STREAM_PARSER=y` is enabled.
-          - Kept `newuname` `5.10.256` spoof strictly for `bpfloader`, `netbpfload`, `netd`, and `uprobestats` isolated from SuSFS `susfs_spoof_uname()`.
+          ### Camera & Torch Fixes (`ysl` / Android 17 32-bit Legacy HAL)
+          - Removed conflicting `msm8953-camera-sensor-mtp.dtsi` include from `ysl-titanium.dts` that broke rear camera probing and flash binding.
+          - Fixed `ysl/camera.dtsi` regulator bounds (`1.225V` `cam_vdig` within `pm8953_l2` `1.20V` minimum) and front/rear `s5k3p8sp` / sensor power-sequence timing, restoring rear camera (`LENS_FACING_BACK`) and QS/camera **Torch** (`led_flash0`).
+          - Restored 32-bit legacy camera HAL compatibility (`VIDIOC_MSM_SENSOR_CFG_LEGACY32`, `VIDIOC_MSM_SENSOR_INIT_CFG_LEGACY32`, `ION_IOC_SYNC`, and 32-bit compat ION cache ioctls).
 
-          ### YSL Hardware & Unified MI8953 Fixes
-          - **Camera:** Included `msm8953-camera-sensor-mtp.dtsi`, enabled `540 MHz` VFE clocks & `37.5 MHz` CCI clock source, updated `cam_vio` (`1.8V`) / `cam_vdig` (`1.175V`) voltages, and fixed front camera `eeprom2`/`eeprom3` (`s5k3p8sp`) power-sequence array length mismatch (`7` vs `8` elements).
+          ### Charging & USB Detection Fixes (`qpnp-smbcharger` + `ysl/battery.dtsi`)
+          - Restored `smbchg_sdp_float_work` (6s host enumeration guard) so dumb/floating wall chargers switch cleanly to `1000 mA` DCP instead of getting suspended at `2 mA` ("Slow charging"), without blocking slow PC USB ADB enumeration.
+          - Fixed `ysl/battery.dtsi` PMI8940 DT properties: restored `dpdm-supply = <&qusb_phy>`, `qcom,hvdcp-disable`, `qcom,micro-usb`, fixed `qcom,rparasitic-uohm` typo, raised `qcom,thermal-mitigation` ceiling from `1500 mA` to `2000 mA`, and restored `qcom,fastchg-current-ma = <2000>`, `qcom,autoadjust-vfloat`, and `qcom,dc-psy-type = "Mains"`.
+
+          ### Mobile Data IPv4 & Networking Stack
+          - Enabled full Android 15–17 464XLAT (`clatd`) / eBPF kernel support (`CONFIG_NET_ACT_GACT`, `CONFIG_NET_ACT_MIRRED`, `CONFIG_NET_ACT_SKBEDIT`, `CONFIG_NET_SCH_MULTIQ`, `CONFIG_NET_SCH_NETEM`, `CONFIG_NET_SCH_FQ`, `CONFIG_NET_SCH_FQ_CODEL`, `CONFIG_NF_SOCKET_IPV4`, `CONFIG_NF_SOCKET_IPV6`, `IPV6_SIT`/`IPV6_TUNNEL`, `INET`/`INET6` XFRM modes, `CONFIG_BPF_STREAM_PARSER`).
+          - Fixed `net/core/skmsg.c` `sk_psock_from_strp()` declaration order for `CONFIG_BPF_STREAM_PARSER=y`.
+          - Kept `newuname` `5.10.256` spoof strictly for `bpfloader`, `netbpfload`, `netd`, and `uprobestats` isolated from SuSFS `susfs_spoof_uname()`.
+          - *(Note for Jio IPv6-only SIMs: keep APN Protocol set to `IPv4/IPv6` (`IPV4V6`) in Settings -> SIM & network -> Access Point Names -> Jio 4G -> Reset to default; setting APN Protocol to `IPv4` causes Android Telephony to report a mismatched IP type and skip `Nat464Xlat`.)*
+
+          ### Display, Touch & Installer Branding
           - **Display / Touch:** Applied TD4310 aftermarket panel hardware-reset & resume recovery fix + `synaptics,disable-config-update` support.
+          - **Installer & Branding:** Bundled clean local `AnyKernel` installer and updated all banners, metadata, and `CONFIG_LOCALVERSION` (`-Snady-Kernel-v1`) exclusively to **Snady Kernel v1** by **Priyanshu (`@Priyanshu64875`)**.
 
           ### Root, Hiding & Variants Included
           - **`Snady-Kernel-v1-KSU-*.zip`:** Includes **KernelSU-Next** (`next-susfs_v1.5.5-v1.5.7`) + **SuSFS `v1.5.5`** using non-GKI manual hooks (`execveat`, `faccessat`, `sys_read`, `vfs_statx`, `input_event`, `devpts`) with `CONFIG_KPROBES=n`, backported `path_umount()` & `get_cred_rcu()`.

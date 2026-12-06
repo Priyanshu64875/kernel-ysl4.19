@@ -107,14 +107,11 @@ ZIP_NAME="${KERNEL_NAME}-${VARIANT}-${DEVICE}-${KERNEL_VERSION}-${BUILD_DATE}.zi
 
 if [ ! -d "$ANYKERNEL_DIR" ]; then
     if [ -n "$ANYKERNEL_CACHE_DIR" ] && [ -d "$ANYKERNEL_CACHE_DIR" ]; then
-        echo "[+] Copying cached AnyKernel3 from $ANYKERNEL_CACHE_DIR..."
+        echo "[+] Copying cached AnyKernel from $ANYKERNEL_CACHE_DIR..."
         cp -a "$ANYKERNEL_CACHE_DIR" "$ANYKERNEL_DIR"
-    elif [ "$OFFLINE" = "1" ]; then
-        echo "ERROR: Offline mode enabled and AnyKernel3 not found at $ANYKERNEL_DIR" >&2
-        exit 1
     else
-        echo "[+] Cloning AnyKernel3 (mi8953)..."
-        git clone --depth=1 -b mi8953 https://github.com/rahmatsobrian/AnyKernel3.git "$ANYKERNEL_DIR"
+        echo "ERROR: Local AnyKernel directory not found at $ANYKERNEL_DIR" >&2
+        exit 1
     fi
 fi
 
