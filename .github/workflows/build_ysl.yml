@@ -108,7 +108,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ls -lh release_assets/
-          TAG="v1"
+          TAG="v1.${{ github.run_number }}"
+          TITLE="Snady Kernel ${TAG} (YSL 4.19)"
           cat <<'EOF' > release_notes.md
           # Snady Kernel v1 — Redmi Y2 / S2 (`ysl` / `mi8953`)
 
@@ -170,11 +171,11 @@ jobs:
           EOF
           if gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release upload "$TAG" release_assets/*.zip --repo "${GITHUB_REPOSITORY}" --clobber
-            gh release edit "$TAG" --repo "${GITHUB_REPOSITORY}" --title "Snady Kernel v1 (YSL 4.19)" --notes-file release_notes.md
+            gh release edit "$TAG" --repo "${GITHUB_REPOSITORY}" --title "$TITLE" --notes-file release_notes.md
           else
             gh release create "$TAG" release_assets/*.zip \
               --repo "${GITHUB_REPOSITORY}" \
               --target "${GITHUB_SHA}" \
-              --title "Snady Kernel v1 (YSL 4.19)" \
+              --title "$TITLE" \
               --notes-file release_notes.md
           fi
