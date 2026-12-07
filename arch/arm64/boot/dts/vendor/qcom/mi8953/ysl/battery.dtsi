@@ -13,9 +13,16 @@
 	qcom,iterm-ma = <200>;
 	qcom,float-voltage-mv = <4380>;
 	qcom,resume-delta-mv = <50>;
+	qcom,chg-inhibit-fg;
+	dpdm-supply = <&qusb_phy>;
+	qcom,hvdcp-disable;
+	qcom,micro-usb;
+	/delete-property/ qcom,chg-inhibit-en;
 	qcom,rparasitic-uohm = <100000>;
+	qcom,force-aicl-rerun;
+	qcom,aicl-rerun-period-s = <180>;
 	qcom,fastchg-current-ma = <2000>;
-	qcom,thermal-mitigation = <2000 1000 800 500 200 0>;
+	qcom,thermal-mitigation = <2000 1500 1200 800 500 0>;
 	qcom,charge-unknown-battery;
 	qcom,override-usb-current;
 	qcom,fastchg-current-comp = <1200>;
@@ -24,6 +31,8 @@
 	qcom,battery-data = <&mtp_batterydata>;
 	/delete-property/ qcom,external-typec;
 	/delete-property/ qcom,typec-psy-name;
+	/delete-property/ qcom,chg-led-sw-controls;
+	/delete-property/ qcom,chg-led-support;
 	io-channels = <&pmi8940_vadc VADC_VCHG_SNS_LEGACY>;
 	io-channel-names = "vchg_sns";
 	status = "okay";

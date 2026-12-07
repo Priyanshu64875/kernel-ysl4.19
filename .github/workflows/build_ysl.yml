@@ -145,9 +145,10 @@ jobs:
           - Restored proven working `ysl/camera.dtsi` (`1.225V` `cam_vdig` within `pm8953_l2` `1.20V` minimum, `led_flash0` flash binding, and sensor power-sequence timing) matching live working `ysl` Android 17 camera/torch hardware (`Back` + `Front` + `Torch`).
           - Kept safe `dma_buf_begin_cpu_access_partial` ION cache ioctls (`fea4a240a` base) to avoid boot crashes.
 
-          ### Charging & USB Detection Fixes (`mi8953.config` + `ysl/battery.dtsi`)
-          - Disabled `CONFIG_USB_DWC3_MSM` (preventing `CONFIG_USB_DWC3_MSM_DUAL`) and `CONFIG_QPNP_TYPEC` in `mi8953.config` so `ysl` uses `CONFIG_USB_DWC3_MSM_LEGACY=y` cleanly for USB host/ADB and wall charging (`USB powered: true`).
-          - Fixed `ysl/battery.dtsi` `qcom,rparasitic-uohm` typo (`100000`), explicitly set `qcom,fastchg-current-ma = <2000>`, and raised `qcom,thermal-mitigation` ceiling from `1500 mA` to `<2000 1000 800 500 200 0>`.
+          ### Charging & USB Detection Fixes (`mi8953.config`, `qpnp-smbcharger` + `ysl/battery.dtsi`)
+          - Disabled `CONFIG_USB_DWC3_MSM` (`CONFIG_USB_DWC3_MSM_DUAL`) and `CONFIG_QPNP_TYPEC` in `mi8953.config` so `ysl` uses `CONFIG_USB_DWC3_MSM_LEGACY=y` cleanly.
+          - Restored `dpdm-supply = <&qusb_phy>`, `qcom,hvdcp-disable`, `qcom,micro-usb`, `qcom,force-aicl-rerun`, and `qcom,aicl-rerun-period-s = <180>` in `ysl/battery.dtsi` so APSD detects wall chargers as `USB_DCP` (`AC powered: true`) instead of falling back to `USB` (`SDP`).
+          - Restored `smbchg_sdp_float_work` (5s enumeration guard) switching floating/dumb wall chargers to `USB_DCP` (`1800 mA` ICL with HW AICL), raised `YSL` `DCP` input limit to `2000 mA`, and configured safe `qcom,thermal-mitigation = <2000 1500 1200 800 500 0>` + `qcom,fastchg-current-ma = <2000>`.
 
           ### Mobile Data IPv4 & Networking Stack
           - Enabled full Android 15–17 464XLAT (`clatd`) / eBPF kernel support (`CONFIG_NET_ACT_GACT`, `CONFIG_NET_ACT_MIRRED`, `CONFIG_NET_ACT_SKBEDIT`, `CONFIG_NET_SCH_MULTIQ`, `CONFIG_NET_SCH_NETEM`, `CONFIG_NET_SCH_FQ`, `CONFIG_NET_SCH_FQ_CODEL`, `CONFIG_NF_SOCKET_IPV4`, `CONFIG_NF_SOCKET_IPV6`, `IPV6_SIT`/`IPV6_TUNNEL`, `INET`/`INET6` XFRM modes, `CONFIG_BPF_STREAM_PARSER`).
