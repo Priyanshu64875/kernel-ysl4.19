@@ -170,6 +170,18 @@ jobs:
           1. Back up your working `boot` partition in TWRP/OrangeFox before flashing.
           2. Flash the `Snady-Kernel-v1-KSU` zip for root + hiding, or `Snady-Kernel-v1-NonKSU` for rootless.
           EOF
+          if [ -n "${PREV_TAG:-}" ]; then
+            AUTO_NOTES=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+              -f tag_name="$TAG" -f target_commitish="${GITHUB_SHA}" -f previous_tag_name="$PREV_TAG" \
+              --jq '.body' 2>/dev/null || true)
+          else
+            AUTO_NOTES=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+              -f tag_name="$TAG" -f target_commitish="${GITHUB_SHA}" \
+              --jq '.body' 2>/dev/null || true)
+          fi
+          if [ -n "$AUTO_NOTES" ]; then
+            printf "\n---\n\n%s\n" "$AUTO_NOTES" >> release_notes.md
+          fi
           if gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release upload "$TAG" release_assets/*.zip --repo "${GITHUB_REPOSITORY}" --clobber
             gh release edit "$TAG" --repo "${GITHUB_REPOSITORY}" --title "$TITLE" --notes-file release_notes.md
