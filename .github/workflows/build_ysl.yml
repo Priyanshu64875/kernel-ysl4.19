@@ -7,14 +7,17 @@ on:
         description: "Variant to build (KSU, NonKSU, or both via workflow matrix)"
         required: false
         default: "KSU"
-version inputs  push:
+  push:
     branches:
       - main
       - master
       - "mi8953/**"
       - Codex-main
 
-permissions
+permissions:
+  contents: write
+
+jobs:
   build:
     runs-on: ubuntu-24.04
     strategy:
@@ -54,11 +57,8 @@ permissions
           KBUILD_BUILD_HOST: "Snady"
         run: |
           RUN_VERSION="1.${GITHUB_RUN_NUMBER}"
-          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_NAME" = "Codex-main" ]; then
-            HEAD_MESSAGE=$(jq -r '.head_commit.message // ""' "$GITHUB_EVENT_PATH")
-            if [ "$HEAD_MESSAGE" = "release: Snady Kernel v1.10.1 pre-release" ]; then
-              RUN_VERSION="1.10.1"
-            fi
+          if [ "$GITHUB_REF_NAME" = "Codex-main" ]; then
+            RUN_VERSION="1.10.1"
           fi
           export VERSION_NAME="$RUN_VERSION"
           set -o pipefail
@@ -117,35 +117,33 @@ permissions
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          RELEASE_VERSION="1.${GITHUB_RUN_NUMBER}"
-          RELEASE_PRERELEASE="false"
-          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_NAME" = "Codex-main" ]; then
-            HEAD_MESSAGE=$(jq -r '.head_commit.message // ""' "$GITHUB_EVENT_PATH")
-            if [ "$HEAD_MESSAGE" = "release: Snady Kernel v1.10.1 pre-release" ]; then
-              RELEASE_VERSION="1.10.1"
-              RELEASE_PRERELEASE="true"
-            fi
-          fi
           ls -lh release_assets/
-          VERSION_NAME="$RELEASE_VERSION"
+          if [ "$GITHUB_REF_NAME" = "Codex-main" ]; then
+            VERSION_NAME="1.10.1"
+            RELEASE_PRERELEASE="true"
+          else
+            VERSION_NAME="1.${GITHUB_RUN_NUMBER}"
+            RELEASE_PRERELEASE="false"
+          fi
           TAG="v${VERSION_NAME}"
           TITLE="Snady Kernel ${TAG} (YSL 4.19)"
           cp CHANGELOG.md release_notes.md
-          if [ "$RELEASE_PRERELEASE" = "true" ]; then
-            RELEASE_ARGS=(--prerelease)
-          else
-            RELEASE_ARGS=()
-          fi
           if gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release upload "$TAG" release_assets/*.zip --repo "${GITHUB_REPOSITORY}" --clobber
             gh release edit "$TAG" --repo "${GITHUB_REPOSITORY}" --title "$TITLE" --notes-file release_notes.md
             RELEASE_ID=$(gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" --json databaseId --jq '.databaseId')
             gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --method PATCH -F "prerelease=${RELEASE_PRERELEASE}" >/dev/null
-          else
+          elif [ "$RELEASE_PRERELEASE" = "true" ]; then
             gh release create "$TAG" release_assets/*.zip \
               --repo "${GITHUB_REPOSITORY}" \
               --target "${GITHUB_SHA}" \
               --title "$TITLE" \
               --notes-file release_notes.md \
-              "${RELEASE_ARGS[@]}"
+              --prerelease
+          else
+            gh release create "$TAG" release_assets/*.zip \
+              --repo "${GITHUB_REPOSITORY}" \
+              --target "${GITHUB_SHA}" \
+              --title "$TITLE" \
+              --notes-file release_notes.md
           fi
