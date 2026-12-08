@@ -7,30 +7,14 @@ on:
         description: "Variant to build (KSU, NonKSU, or both via workflow matrix)"
         required: false
         default: "KSU"
-      version:
-        description: "Kernel version to build and publish"
-        required: false
-        default: "1.10.1"
-      prerelease:
-        description: "Mark the release as a pre-release"
-        type: boolean
-        required: false
-        default: true
-  push:
+version inputs  push:
     branches:
       - main
       - master
       - "mi8953/**"
       - Codex-main
 
-permissions:
-  contents: write
-
-env:
-  VERSION_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.version || (github.event_name == 'push' && github.ref_name == 'Codex-main' && github.event.head_commit.message == 'release: Snady Kernel v1.10.1 pre-release' && '1.10.1') || format('1.{0}', github.run_number) }}
-  RELEASE_PRERELEASE: ${{ (github.event_name == 'workflow_dispatch' && inputs.prerelease && 'true') || (github.event_name == 'push' && github.ref_name == 'Codex-main' && github.event.head_commit.message == 'release: Snady Kernel v1.10.1 pre-release' && 'true') || 'false' }}
-
-jobs:
+permissions
   build:
     runs-on: ubuntu-24.04
     strategy:
@@ -69,6 +53,14 @@ jobs:
           KBUILD_BUILD_USER: "Priyanshu"
           KBUILD_BUILD_HOST: "Snady"
         run: |
+          RUN_VERSION="1.${GITHUB_RUN_NUMBER}"
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_NAME" = "Codex-main" ]; then
+            HEAD_MESSAGE=$(jq -r '.head_commit.message // ""' "$GITHUB_EVENT_PATH")
+            if [ "$HEAD_MESSAGE" = "release: Snady Kernel v1.10.1 pre-release" ]; then
+              RUN_VERSION="1.10.1"
+            fi
+          fi
+          export VERSION_NAME="$RUN_VERSION"
           set -o pipefail
           mkdir -p logs
           chmod +x build_ysl.sh
@@ -125,8 +117,17 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          RELEASE_VERSION="1.${GITHUB_RUN_NUMBER}"
+          RELEASE_PRERELEASE="false"
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_NAME" = "Codex-main" ]; then
+            HEAD_MESSAGE=$(jq -r '.head_commit.message // ""' "$GITHUB_EVENT_PATH")
+            if [ "$HEAD_MESSAGE" = "release: Snady Kernel v1.10.1 pre-release" ]; then
+              RELEASE_VERSION="1.10.1"
+              RELEASE_PRERELEASE="true"
+            fi
+          fi
           ls -lh release_assets/
-          VERSION_NAME="${VERSION_NAME#v}"
+          VERSION_NAME="$RELEASE_VERSION"
           TAG="v${VERSION_NAME}"
           TITLE="Snady Kernel ${TAG} (YSL 4.19)"
           cp CHANGELOG.md release_notes.md
