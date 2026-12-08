@@ -28,7 +28,7 @@ permissions:
 
 env:
   VERSION_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.version || (github.event_name == 'push' && github.ref_name == 'Codex-main' && github.event.head_commit.message == 'release: Snady Kernel v1.10.1 pre-release' && '1.10.1') || format('1.{0}', github.run_number) }}
-  RELEASE_PRERELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || (github.event_name == 'push' && github.ref_name == 'Codex-main' && github.event.head_commit.message == 'release: Snady Kernel v1.10.1 pre-release') }}
+  RELEASE_PRERELEASE: ${{ (github.event_name == 'workflow_dispatch' && inputs.prerelease && 'true') || (github.event_name == 'push' && github.ref_name == 'Codex-main' && github.event.head_commit.message == 'release: Snady Kernel v1.10.1 pre-release' && 'true') || 'false' }}
 
 jobs:
   build:
