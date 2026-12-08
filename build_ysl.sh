@@ -2,6 +2,12 @@
 set -euo pipefail
 
 VARIANT="${1:-KSU}"
+VERSION_NAME="${VERSION_NAME:-1.10.1}"
+VERSION_NAME="${VERSION_NAME#v}"
+if [[ ! "$VERSION_NAME" =~ ^[0-9]+(\.[0-9]+){1,2}(-[[:alnum:]][[:alnum:].-]*)?$ ]]; then
+    echo "ERROR: Invalid VERSION_NAME value: $VERSION_NAME" >&2
+    exit 1
+fi
 DEFCONFIG="vendor/msm8953-perf_defconfig"
 FRAGMENT="vendor/mi8953.config"
 ROOTDIR="$(pwd)"
@@ -13,7 +19,7 @@ CLANG_DIR="${CLANG_DIR:-$ROOTDIR/clang-zyc}"
 OFFLINE="${OFFLINE:-0}"
 CLEAN="${CLEAN:-1}"
 USE_CCACHE="${USE_CCACHE:-0}"
-KERNEL_NAME="Snady-Kernel-v1"
+KERNEL_NAME="Snady-Kernel-${VERSION_NAME}"
 DEVICE="ysl"
 
 if [ -d "$CLANG_DIR/bin" ]; then
@@ -47,8 +53,31 @@ if [ "$VARIANT" = "NonKSU" ]; then
     make O=out ARCH=arm64 olddefconfig
 fi
 
-echo "[+] Verifying IPv4 / 464XLAT (clatd) / eBPF networking options in out/.config"
+./scripts/config --file out/.config --set-str LOCALVERSION "-Snady-Kernel-${VERSION_NAME}"
+make O=out ARCH=arm64 olddefconfig
+
+echo "[+] Verifying YSL WLAN, IPv4 / 464XLAT, and eBPF options in out/.config"
 REQUIRED_NET_OPTS=(
+    CONFIG_CFG80211=y
+    CONFIG_CFG80211_INTERNAL_REGDB=y
+    CONFIG_WCNSS_MEM_PRE_ALLOC=y
+    CONFIG_WCNSS_CORE=y
+    CONFIG_WCNSS_CORE_PRONTO=y
+    CONFIG_PRONTO_WLAN=y
+    CONFIG_INET=y
+    CONFIG_IPV6=y
+    CONFIG_IP_ADVANCED_ROUTER=y
+    CONFIG_IP_MULTIPLE_TABLES=y
+    CONFIG_IP_NF_IPTABLES=y
+    CONFIG_IP_NF_NAT=y
+    CONFIG_IP_NF_TARGET_MASQUERADE=y
+    CONFIG_RMNET=y
+    CONFIG_RMNET_IPA=y
+    CONFIG_BPF_SYSCALL=y
+    CONFIG_CGROUP_BPF=y
+    CONFIG_NET_CLS_BPF=y
+    CONFIG_NET_ACT_BPF=y
+    CONFIG_DEFAULT_CUBIC=y
     CONFIG_NET_ACT_GACT=y
     CONFIG_NET_ACT_MIRRED=y
     CONFIG_NET_ACT_SKBEDIT=y
@@ -68,7 +97,7 @@ REQUIRED_NET_OPTS=(
 )
 for opt in "${REQUIRED_NET_OPTS[@]}"; do
     if ! grep -qx "$opt" out/.config; then
-        echo "ERROR: Required networking option missing after config merge: $opt" >&2
+        echo "ERROR: Required WLAN/network option missing after config merge: $opt" >&2
         exit 1
     fi
 done
@@ -116,6 +145,20 @@ if [ ! -d "$ANYKERNEL_DIR" ]; then
 fi
 
 rm -f "$ANYKERNEL_DIR"/Image* "$ANYKERNEL_DIR"/*.zip
+
+# Keep installer text in sync with the selected build version.
+if [ -f "$ANYKERNEL_DIR/anykernel.sh" ]; then
+    sed -i \
+        -e "s|^kernel.string=.*|kernel.string=Snady Kernel ${VERSION_NAME} by Priyanshu (@Priyanshu64875)|" \
+        -e "s|^### Snady Kernel .* Ramdisk Mod Script$|### Snady Kernel ${VERSION_NAME} Ramdisk Mod Script|" \
+        "$ANYKERNEL_DIR/anykernel.sh"
+fi
+if [ -f "$ANYKERNEL_DIR/banner" ]; then
+    sed -i "s|^Snady Kernel .*|Snady Kernel ${VERSION_NAME}|" "$ANYKERNEL_DIR/banner"
+fi
+if [ -f "$ANYKERNEL_DIR/META-INF/com/google/android/update-binary" ]; then
+    sed -i "s|Snady Kernel v1 Installer by Priyanshu (@Priyanshu64875)|Snady Kernel ${VERSION_NAME} Installer by Priyanshu (@Priyanshu64875)|" "$ANYKERNEL_DIR/META-INF/com/google/android/update-binary"
+fi
 
 if [ -f "$BOOTDIR/Image.gz-dtb" ]; then
     cp "$BOOTDIR/Image.gz-dtb" "$ANYKERNEL_DIR/Image.gz-dtb"

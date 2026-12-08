@@ -1,10 +1,10 @@
-### Snady Kernel v1 Ramdisk Mod Script
+### Snady Kernel 1.10.1 Ramdisk Mod Script
 ## By Priyanshu (@Priyanshu64875)
 
 ### AnyKernel setup
 # global properties
 properties() { '
-kernel.string=Snady Kernel v1 by Priyanshu (@Priyanshu64875)
+kernel.string=Snady Kernel 1.10.1 by Priyanshu (@Priyanshu64875)
 do.devicecheck=1
 do.modules=0
 do.systemless=1

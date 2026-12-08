@@ -16,6 +16,12 @@
 set -euo pipefail
 
 VARIANT="${1:-KSU}"
+VERSION_NAME="${VERSION_NAME:-1.10.1}"
+VERSION_NAME="${VERSION_NAME#v}"
+if [[ ! "$VERSION_NAME" =~ ^[0-9]+(\.[0-9]+){1,2}(-[[:alnum:]][[:alnum:].-]*)?$ ]]; then
+    echo "ERROR: Invalid VERSION_NAME value: $VERSION_NAME" >&2
+    exit 1
+fi
 ROOTDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOTDIR"
 
@@ -25,7 +31,7 @@ OUTDIR="${OUTDIR:-$ROOTDIR/out}"
 BOOTDIR="$OUTDIR/arch/arm64/boot"
 DISTDIR="${DISTDIR:-$ROOTDIR/dist}"
 ANYKERNEL_DIR="${ANYKERNEL_DIR:-$ROOTDIR/AnyKernel}"
-KERNEL_NAME="Snady-Kernel-v1"
+KERNEL_NAME="Snady-Kernel-${VERSION_NAME}"
 DEVICE="ysl"
 JOBS="${JOBS:-$(nproc)}"
 
@@ -136,9 +142,33 @@ if [ "$VARIANT" = "NonKSU" ]; then
     make ARCH=arm64 "O=$OUTDIR" olddefconfig
 fi
 
-# 6. Fail-fast config verification (IPv4 / 464XLAT + KernelSU manual hooks)
-echo "[+] Verifying IPv4 / 464XLAT (clatd) / eBPF options in $OUTDIR/.config..."
+# Stamp the requested kernel version after merging the base config fragment.
+./scripts/config --file "$OUTDIR/.config" --set-str LOCALVERSION "-Snady-Kernel-${VERSION_NAME}"
+make ARCH=arm64 "O=$OUTDIR" olddefconfig
+
+# 6. Fail-fast config verification (YSL WLAN, IPv4 / 464XLAT + KernelSU manual hooks)
+echo "[+] Verifying YSL WLAN, IPv4 / 464XLAT, and eBPF options in $OUTDIR/.config..."
 REQUIRED_NET_OPTS=(
+    CONFIG_CFG80211=y
+    CONFIG_CFG80211_INTERNAL_REGDB=y
+    CONFIG_WCNSS_MEM_PRE_ALLOC=y
+    CONFIG_WCNSS_CORE=y
+    CONFIG_WCNSS_CORE_PRONTO=y
+    CONFIG_PRONTO_WLAN=y
+    CONFIG_INET=y
+    CONFIG_IPV6=y
+    CONFIG_IP_ADVANCED_ROUTER=y
+    CONFIG_IP_MULTIPLE_TABLES=y
+    CONFIG_IP_NF_IPTABLES=y
+    CONFIG_IP_NF_NAT=y
+    CONFIG_IP_NF_TARGET_MASQUERADE=y
+    CONFIG_RMNET=y
+    CONFIG_RMNET_IPA=y
+    CONFIG_BPF_SYSCALL=y
+    CONFIG_CGROUP_BPF=y
+    CONFIG_NET_CLS_BPF=y
+    CONFIG_NET_ACT_BPF=y
+    CONFIG_DEFAULT_CUBIC=y
     CONFIG_NET_ACT_GACT=y
     CONFIG_NET_ACT_MIRRED=y
     CONFIG_NET_ACT_SKBEDIT=y
@@ -158,7 +188,7 @@ REQUIRED_NET_OPTS=(
 )
 for opt in "${REQUIRED_NET_OPTS[@]}"; do
     if ! grep -qx "$opt" "$OUTDIR/.config"; then
-        echo "ERROR: Required networking option missing in .config: $opt" >&2
+        echo "ERROR: Required WLAN/network option missing in .config: $opt" >&2
         exit 1
     fi
 done
@@ -202,6 +232,20 @@ fi
 
 cp "$KIMG_FILE" "$DISTDIR/$(basename "$KIMG_FILE")-${VARIANT}"
 echo "[+] Copied kernel image to $DISTDIR/$(basename "$KIMG_FILE")-${VARIANT}"
+
+# Keep installer text in sync with the selected build version.
+if [ -f "$ANYKERNEL_DIR/anykernel.sh" ]; then
+    sed -i \
+        -e "s|^kernel.string=.*|kernel.string=Snady Kernel ${VERSION_NAME} by Priyanshu (@Priyanshu64875)|" \
+        -e "s|^### Snady Kernel .* Ramdisk Mod Script$|### Snady Kernel ${VERSION_NAME} Ramdisk Mod Script|" \
+        "$ANYKERNEL_DIR/anykernel.sh"
+fi
+if [ -f "$ANYKERNEL_DIR/banner" ]; then
+    sed -i "s|^Snady Kernel .*|Snady Kernel ${VERSION_NAME}|" "$ANYKERNEL_DIR/banner"
+fi
+if [ -f "$ANYKERNEL_DIR/META-INF/com/google/android/update-binary" ]; then
+    sed -i "s|Snady Kernel v1 Installer by Priyanshu (@Priyanshu64875)|Snady Kernel ${VERSION_NAME} Installer by Priyanshu (@Priyanshu64875)|" "$ANYKERNEL_DIR/META-INF/com/google/android/update-binary"
+fi
 
 if [ -d "$ANYKERNEL_DIR" ] && [ -f "$ANYKERNEL_DIR/anykernel.sh" ]; then
     if ! command -v zip >/dev/null 2>&1; then

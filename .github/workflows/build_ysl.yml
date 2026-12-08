@@ -7,14 +7,28 @@ on:
         description: "Variant to build (KSU, NonKSU, or both via workflow matrix)"
         required: false
         default: "KSU"
+      version:
+        description: "Kernel version to build and publish"
+        required: false
+        default: "1.10.1"
+      prerelease:
+        description: "Mark the release as a pre-release"
+        type: boolean
+        required: false
+        default: true
   push:
     branches:
       - main
       - master
       - "mi8953/**"
+      - Codex-main
 
 permissions:
   contents: write
+
+env:
+  VERSION_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.version || (github.event_name == 'push' && github.ref_name == 'Codex-main' && github.event.head_commit.message == 'release: Snady Kernel v1.10.1 pre-release' && '1.10.1') || format('1.{0}', github.run_number) }}
+  RELEASE_PRERELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || (github.event_name == 'push' && github.ref_name == 'Codex-main' && github.event.head_commit.message == 'release: Snady Kernel v1.10.1 pre-release') }}
 
 jobs:
   build:
@@ -91,6 +105,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout release notes
+        uses: actions/checkout@v4
+
       - name: Download KSU AnyKernel zip
         uses: actions/download-artifact@v4
         with:
@@ -107,88 +124,27 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           ls -lh release_assets/
-          TAG="v1.${{ github.run_number }}"
+          VERSION_NAME="${VERSION_NAME#v}"
+          TAG="v${VERSION_NAME}"
           TITLE="Snady Kernel ${TAG} (YSL 4.19)"
-          cat <<'EOF' > release_notes.md
-          # Snady Kernel v1 — Redmi Y2 / S2 (`ysl` / `mi8953`)
-
-          Built and maintained by **Priyanshu (`@Priyanshu64875`)**
-
-          ---
-
-          ## Kernel Overview & Specifications
-          - **Kernel Name:** Snady Kernel v1 (`-Snady-Kernel-v1`)
-          - **Linux Version:** `4.19.325-cip137-st21`
-          - **Target Device:** Xiaomi Redmi Y2 / Redmi S2 (`ysl` / `msm8953`)
-          - **ROM Compatibility:** Android 15 / 16 / 17 (including Infinity X 4.2 A17, EROFS + F2FS + Binder Freeze + eBPF `5.10.256` spoof)
-          - **Compiler:** ZyC Clang 12 + GNU/LLVM cross-toolchain
-
-          ## CPU, GPU & Clock Frequencies
-          - **CPU (`msm_cpufreq` / 8x Cortex-A53):** `652.8 MHz`, `1036.8 MHz`, `1401.6 MHz`, `1689.6 MHz`, `1804.8 MHz`, `1958.4 MHz`, `2016 MHz` (bins 0/2/6), `2150.4 MHz`, `2208 MHz` (bins 1/7)
-          - **CPU Governor & Boost:** `schedutil` (`CONFIG_CPU_FREQ_GOV_SCHEDUTIL=y`, `CONFIG_CPU_BOOST=y`), `CONFIG_HZ_100=y`
-          - **GPU (Adreno 506 `qcom,gpu-pwrlevels`):** `19.2 MHz`, `133.3 MHz`, `216 MHz`, `320 MHz`, `400 MHz`, `510 MHz`, `560 MHz`, `650 MHz` (Turbo max)
-          - **DDR Bus Bandwidth (`ddr_bw_opp_table` / `gpubw`):** `100 MHz` (`769 MB/s`) up to `930–931 MHz` (`7104 MB/s`)
-          - **Camera Subsystems (`ysl/camera.dtsi`):** Matched `pm8953_l2` (`1.225V` `cam_vdig`), `led_flash0` flash binding, and sensor MCLK (`24 MHz`)
-
-          ## Memory, Storage & Networking Stack
-          - **I/O Scheduler:** `BFQ` (`CONFIG_IOSCHED_BFQ=y`, `CONFIG_BFQ_GROUP_IOSCHED=y`)
-          - **ZRAM:** `LZ4` default compression + writeback + `ZSTD` support (`CONFIG_ZRAM_WRITEBACK=y`)
-          - **TCP Congestion Control:** `CUBIC` default (`BIC`, `Westwood`, `HTCP`, `BBR` compiled in) + WireGuard (`CONFIG_WIREGUARD=y`)
-          - **Filesystems:** `EROFS` (ZIP/LZ4 + per-CPU kthread), `F2FS` (inline crypt + security), `EXT4`, `exFAT`, `NTFS`, `SquashFS`, `OverlayFS`, `IncrementalFS`
-
-          ---
-
-          ## Changelog
-          ### Camera & Torch Fixes (`ysl` / Android 17)
-          - Removed conflicting `msm8953-camera-sensor-mtp.dtsi` include from `ysl-titanium.dts` that broke rear camera probing and flash binding.
-          - Restored proven working `ysl/camera.dtsi` (`1.225V` `cam_vdig` within `pm8953_l2` `1.20V` minimum, `led_flash0` flash binding, and sensor power-sequence timing) matching live working `ysl` Android 17 camera/torch hardware (`Back` + `Front` + `Torch`).
-          - Kept safe `dma_buf_begin_cpu_access_partial` ION cache ioctls (`fea4a240a` base) to avoid boot crashes.
-
-          ### Charging & USB Detection Fixes (`mi8953.config`, `qpnp-smbcharger` + `ysl/battery.dtsi`)
-          - Disabled `CONFIG_USB_DWC3_MSM` (`CONFIG_USB_DWC3_MSM_DUAL`) and `CONFIG_QPNP_TYPEC` in `mi8953.config` so `ysl` uses `CONFIG_USB_DWC3_MSM_LEGACY=y` cleanly.
-          - Restored `dpdm-supply = <&qusb_phy>`, `qcom,hvdcp-disable`, `qcom,micro-usb`, `qcom,force-aicl-rerun`, and `qcom,aicl-rerun-period-s = <180>` in `ysl/battery.dtsi` so APSD detects wall chargers as `USB_DCP` (`AC powered: true`) instead of falling back to `USB` (`SDP`).
-          - Restored `smbchg_sdp_float_work` (5s enumeration guard) switching floating/dumb wall chargers to `USB_DCP` (`1800 mA` ICL with HW AICL), raised `YSL` `DCP` input limit to `2000 mA`, and configured safe `qcom,thermal-mitigation = <2000 1500 1200 800 500 0>` + `qcom,fastchg-current-ma = <2000>`.
-
-          ### Mobile Data IPv4 & Networking Stack
-          - Enabled full Android 15–17 464XLAT (`clatd`) / eBPF kernel support (`CONFIG_NET_ACT_GACT`, `CONFIG_NET_ACT_MIRRED`, `CONFIG_NET_ACT_SKBEDIT`, `CONFIG_NET_SCH_MULTIQ`, `CONFIG_NET_SCH_NETEM`, `CONFIG_NET_SCH_FQ`, `CONFIG_NET_SCH_FQ_CODEL`, `CONFIG_NF_SOCKET_IPV4`, `CONFIG_NF_SOCKET_IPV6`, `IPV6_SIT`/`IPV6_TUNNEL`, `INET`/`INET6` XFRM modes, `CONFIG_BPF_STREAM_PARSER`).
-          - Fixed `net/core/skmsg.c` `sk_psock_from_strp()` declaration order for `CONFIG_BPF_STREAM_PARSER=y`.
-          - Kept `newuname` `5.10.256` spoof strictly for `bpfloader`, `netbpfload`, `netd`, and `uprobestats` isolated from SuSFS `susfs_spoof_uname()`.
-          - *(Note for Jio IPv6-only SIMs: keep APN Protocol set to `IPv4/IPv6` (`IPV4V6`) in Settings -> SIM & network -> Access Point Names -> Jio 4G -> Reset to default; setting APN Protocol to `IPv4` causes Android Telephony to report a mismatched IP type and skip `Nat464Xlat`.)*
-
-          ### Display, Touch & Installer Branding
-          - **Display / Touch:** Applied TD4310 aftermarket panel hardware-reset & resume recovery fix + `synaptics,disable-config-update` support.
-          - **Installer & Branding:** Bundled clean local `AnyKernel` installer and updated all banners, metadata, and `CONFIG_LOCALVERSION` (`-Snady-Kernel-v1`) exclusively to **Snady Kernel v1** by **Priyanshu (`@Priyanshu64875`)**.
-
-          ### Root, Hiding & Variants Included
-          - **`Snady-Kernel-v1-KSU-*.zip`:** Includes **KernelSU-Next** (`next-susfs_v1.5.5-v1.5.7`) + **SuSFS `v1.5.5`** using non-GKI manual hooks (`execveat`, `faccessat`, `sys_read`, `vfs_statx`, `input_event`, `devpts`) with `CONFIG_KPROBES=n`, backported `path_umount()` & `get_cred_rcu()`.
-          - **`Snady-Kernel-v1-NonKSU-*.zip`:** Clean rootless build without KernelSU/SuSFS.
-
-          ---
-
-          ## Flashing Notes
-          1. Back up your working `boot` partition in TWRP/OrangeFox before flashing.
-          2. Flash the `Snady-Kernel-v1-KSU` zip for root + hiding, or `Snady-Kernel-v1-NonKSU` for rootless.
-          EOF
-          if [ -n "${PREV_TAG:-}" ]; then
-            AUTO_NOTES=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
-              -f tag_name="$TAG" -f target_commitish="${GITHUB_SHA}" -f previous_tag_name="$PREV_TAG" \
-              --jq '.body' 2>/dev/null || true)
+          cp CHANGELOG.md release_notes.md
+          if [ "$RELEASE_PRERELEASE" = "true" ]; then
+            RELEASE_ARGS=(--prerelease)
           else
-            AUTO_NOTES=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
-              -f tag_name="$TAG" -f target_commitish="${GITHUB_SHA}" \
-              --jq '.body' 2>/dev/null || true)
-          fi
-          if [ -n "$AUTO_NOTES" ]; then
-            printf "\n---\n\n%s\n" "$AUTO_NOTES" >> release_notes.md
+            RELEASE_ARGS=()
           fi
           if gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release upload "$TAG" release_assets/*.zip --repo "${GITHUB_REPOSITORY}" --clobber
             gh release edit "$TAG" --repo "${GITHUB_REPOSITORY}" --title "$TITLE" --notes-file release_notes.md
+            RELEASE_ID=$(gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" --json databaseId --jq '.databaseId')
+            gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --method PATCH -F "prerelease=${RELEASE_PRERELEASE}" >/dev/null
           else
             gh release create "$TAG" release_assets/*.zip \
               --repo "${GITHUB_REPOSITORY}" \
               --target "${GITHUB_SHA}" \
               --title "$TITLE" \
-              --notes-file release_notes.md
+              --notes-file release_notes.md \
+              "${RELEASE_ARGS[@]}"
           fi

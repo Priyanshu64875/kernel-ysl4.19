@@ -1,4 +1,4 @@
-# Snady Kernel v1 Flashable Zip Installer
+# Snady Kernel 1.10.1 Flashable Zip Installer
 
 Maintainer: Priyanshu (@Priyanshu64875)
 Device: Xiaomi Redmi S2 / Y2 (`ysl`)
