@@ -1,6 +1,6 @@
 #!/sbin/sh
 # Snady Kernel v1 Installer Backend (DO NOT CHANGE)
-# Priyanshu (@Priyanshu64875)
+### Snady Kernel v1 - sand edition AnyKernel3 ramdisk mod
 
 export OUTFD=$2;
 export ZIPFILE="$3";
@@ -551,7 +551,7 @@ if [ -f version ]; then
   ui_printfile version;
   ui_print " ";
 fi;
-ui_print " " "Snady Kernel v1 Installer by Priyanshu (@Priyanshu64875)" " ";
+ui_print " " "Snady Kernel v1 Installer" " ";
 grep -oE 'AK_BASE.*' META-INF/com/google/android/updater-script >&2;
 ui_print " ";
 

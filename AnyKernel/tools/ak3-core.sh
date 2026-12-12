@@ -1,5 +1,5 @@
 ### Snady Kernel v1 Installer Methods (DO NOT CHANGE)
-## Priyanshu (@Priyanshu64875)
+## AnyKernel3 helper core
 
 [ "$OUTFD" ] || OUTFD=$1;
 

@@ -6,6 +6,11 @@
 	status = "okay";
 };
 
+/* Bluetooth: QCA combo over BLSP1 UART1 -> /dev/ttyHS0 (hci_qca / H4) */
+&blsp1_uart1 {
+	status = "okay";
+};
+
 &spidev_ir {
 	status = "okay";
 };

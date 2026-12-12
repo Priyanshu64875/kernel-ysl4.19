@@ -110,7 +110,7 @@ if [ "${LLVM_IAS:-0}" = "1" ]; then
     MAKE_ARGS+=("LLVM_IAS=1")
 fi
 
-export KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-Priyanshu}"
+export KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-Snady}"
 export KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-Snady}"
 
 echo "[+] Toolchain:"
@@ -137,8 +137,28 @@ if [ "$VARIANT" = "NonKSU" ]; then
 fi
 
 # 6. Fail-fast config verification (IPv4 / 464XLAT + KernelSU manual hooks)
-echo "[+] Verifying IPv4 / 464XLAT (clatd) / eBPF options in $OUTDIR/.config..."
+echo "[+] Verifying YSL WLAN, IPv4 / 464XLAT, and eBPF options in $OUTDIR/.config..."
 REQUIRED_NET_OPTS=(
+    CONFIG_CFG80211=y
+    CONFIG_CFG80211_INTERNAL_REGDB=y
+    CONFIG_WCNSS_MEM_PRE_ALLOC=y
+    CONFIG_WCNSS_CORE=y
+    CONFIG_WCNSS_CORE_PRONTO=y
+    CONFIG_PRONTO_WLAN=y
+    CONFIG_INET=y
+    CONFIG_IPV6=y
+    CONFIG_IP_ADVANCED_ROUTER=y
+    CONFIG_IP_MULTIPLE_TABLES=y
+    CONFIG_IP_NF_IPTABLES=y
+    CONFIG_IP_NF_NAT=y
+    CONFIG_IP_NF_TARGET_MASQUERADE=y
+    CONFIG_RMNET=y
+    CONFIG_RMNET_IPA=y
+    CONFIG_BPF_SYSCALL=y
+    CONFIG_CGROUP_BPF=y
+    CONFIG_NET_CLS_BPF=y
+    CONFIG_NET_ACT_BPF=y
+    CONFIG_DEFAULT_CUBIC=y
     CONFIG_NET_ACT_GACT=y
     CONFIG_NET_ACT_MIRRED=y
     CONFIG_NET_ACT_SKBEDIT=y
@@ -158,7 +178,7 @@ REQUIRED_NET_OPTS=(
 )
 for opt in "${REQUIRED_NET_OPTS[@]}"; do
     if ! grep -qx "$opt" "$OUTDIR/.config"; then
-        echo "ERROR: Required networking option missing in .config: $opt" >&2
+        echo "ERROR: Required WLAN/network option missing in .config: $opt" >&2
         exit 1
     fi
 done

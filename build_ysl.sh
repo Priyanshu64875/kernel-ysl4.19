@@ -2,6 +2,13 @@
 set -euo pipefail
 
 VARIANT="${1:-KSU}"
+case "$VARIANT" in
+    KSU|NonKSU|OC-NoKSU) ;;
+    *)
+        echo "ERROR: unknown variant '$VARIANT' (use KSU, NonKSU or OC-NoKSU)" >&2
+        exit 1
+        ;;
+esac
 DEFCONFIG="vendor/msm8953-perf_defconfig"
 FRAGMENT="vendor/mi8953.config"
 ROOTDIR="$(pwd)"
@@ -30,7 +37,7 @@ if [ "$USE_CCACHE" = "1" ] && command -v ccache >/dev/null 2>&1; then
     CC_BIN="ccache clang"
 fi
 
-export KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-Priyanshu}"
+export KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-Snady}"
 export KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-Snady}"
 
 echo "[+] Preparing kernel config for variant: $VARIANT"
@@ -41,14 +48,41 @@ mkdir -p "$OUTDIR"
 
 make O=out ARCH=arm64 "$DEFCONFIG" "$FRAGMENT"
 
-if [ "$VARIANT" = "NonKSU" ]; then
-    echo "[+] Disabling KernelSU + SuSFS for NonKSU build"
-    ./scripts/config --file out/.config -d KSU -d KSU_SUSFS
-    make O=out ARCH=arm64 olddefconfig
+case "$VARIANT" in
+    NonKSU|OC-NoKSU)
+        echo "[+] Disabling KernelSU + SuSFS for $VARIANT build"
+        ./scripts/config --file out/.config -d KSU -d KSU_SUSFS
+        make O=out ARCH=arm64 olddefconfig
+        ;;
+esac
+
+if [ "$VARIANT" = "OC-NoKSU" ]; then
+    echo "[+] Applying overclock patch (CPU 2208 MHz / GPU 700 MHz)"
+    python3 scripts/snady_oc.py
 fi
 
-echo "[+] Verifying IPv4 / 464XLAT (clatd) / eBPF networking options in out/.config"
+echo "[+] Verifying YSL WLAN, IPv4 / 464XLAT, and eBPF options in out/.config"
 REQUIRED_NET_OPTS=(
+    CONFIG_CFG80211=y
+    CONFIG_CFG80211_INTERNAL_REGDB=y
+    CONFIG_WCNSS_MEM_PRE_ALLOC=y
+    CONFIG_WCNSS_CORE=y
+    CONFIG_WCNSS_CORE_PRONTO=y
+    CONFIG_PRONTO_WLAN=y
+    CONFIG_INET=y
+    CONFIG_IPV6=y
+    CONFIG_IP_ADVANCED_ROUTER=y
+    CONFIG_IP_MULTIPLE_TABLES=y
+    CONFIG_IP_NF_IPTABLES=y
+    CONFIG_IP_NF_NAT=y
+    CONFIG_IP_NF_TARGET_MASQUERADE=y
+    CONFIG_RMNET=y
+    CONFIG_RMNET_IPA=y
+    CONFIG_BPF_SYSCALL=y
+    CONFIG_CGROUP_BPF=y
+    CONFIG_NET_CLS_BPF=y
+    CONFIG_NET_ACT_BPF=y
+    CONFIG_DEFAULT_CUBIC=y
     CONFIG_NET_ACT_GACT=y
     CONFIG_NET_ACT_MIRRED=y
     CONFIG_NET_ACT_SKBEDIT=y
@@ -65,15 +99,23 @@ REQUIRED_NET_OPTS=(
     CONFIG_NET_CLS_CGROUP=y
     CONFIG_IPV6_SIT=y
     CONFIG_IPV6_TUNNEL=y
+    CONFIG_BT=y
+    CONFIG_BT_BREDR=y
+    CONFIG_BT_LE=y
+    CONFIG_BT_HCIUART=y
+    CONFIG_BT_HCIUART_H4=y
+    CONFIG_BT_HCIUART_QCA=y
+    CONFIG_SERIAL_DEV_BUS=y
+    CONFIG_SERIAL_MSM_HS=y
 )
 for opt in "${REQUIRED_NET_OPTS[@]}"; do
     if ! grep -qx "$opt" out/.config; then
-        echo "ERROR: Required networking option missing after config merge: $opt" >&2
+        echo "ERROR: Required WLAN/network option missing after config merge: $opt" >&2
         exit 1
     fi
 done
 
-if [ "$VARIANT" != "NonKSU" ]; then
+if [ "$VARIANT" != "NonKSU" ] && [ "$VARIANT" != "OC-NoKSU" ]; then
     for ksu_opt in CONFIG_KSU=y CONFIG_KSU_SUSFS=y; do
         if ! grep -qx "$ksu_opt" out/.config; then
             echo "ERROR: Required KernelSU option missing after config merge: $ksu_opt" >&2
@@ -116,6 +158,7 @@ if [ ! -d "$ANYKERNEL_DIR" ]; then
 fi
 
 rm -f "$ANYKERNEL_DIR"/Image* "$ANYKERNEL_DIR"/*.zip
+echo "$VARIANT" > "$ANYKERNEL_DIR/variant"
 
 if [ -f "$BOOTDIR/Image.gz-dtb" ]; then
     cp "$BOOTDIR/Image.gz-dtb" "$ANYKERNEL_DIR/Image.gz-dtb"
@@ -131,5 +174,6 @@ fi
     rm -f ./*.zip
     zip -r9 "$ZIP_NAME" . -x ".git*" "README.md"
 )
+rm -f "$ANYKERNEL_DIR/variant"
 
 echo "[+] Created AnyKernel3 package: $ANYKERNEL_DIR/$ZIP_NAME"
