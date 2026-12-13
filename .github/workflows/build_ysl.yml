@@ -136,7 +136,7 @@ jobs:
           - Credits: **[@buliwaif3-coder](https://github.com/buliwaif3-coder/ysl-kernel-gpio-audio-fix)** (`patches/YSL_4.19_Kaite_active_branch_candidate.patch`).
 
           ### KernelSU (KSU package — UAPI 6 Multi-Manager)
-          - Replaced the legacy v1.x driver (`SuCompat disabled` / `v3.x` `ksuctl` mismatch) with **Ghnkz/KernelSU** UAPI 6 Multi-Manager (`CONFIG_KSU_TAMPER_SYSCALL_TABLE=y` + `CONFIG_KSU_LSM_SECURITY_HOOKS=y`, built-in `kernel_umount`, `selinux_hide`, `adb_root`, and `sulog`; reports `32651` / `33309` / `35172` per manager).
+          - Replaced the legacy v1.x driver (`SuCompat disabled` / `v3.x` `ksuctl` mismatch) with **Ghnkz/KernelSU** UAPI 6 Multi-Manager (`KERNEL_SU_UAPI_VERSION = 6`, `EVENT_SERVICES`, `KSU_IOCTL_LOOKUP_SYMBOLS`; reports `32737` / `33396` / `35212` per manager) so UAPI 6 managers enable all features without "Kernel update required".
           - Use any latest **non-spoofed** UAPI 6 manager APK (matching Mi8953 Telegram `KSU-MANAGER-11-19` guide):
             - **KernelSU-Next v3.4.2+** — [GitHub Releases](https://github.com/KernelSU-Next/KernelSU-Next/releases)
             - **KernelSU Official v3.3.1+** — [GitHub Releases](https://github.com/tiann/KernelSU/releases)

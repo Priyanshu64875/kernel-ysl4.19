@@ -11,13 +11,13 @@ MDIR := $(realpath $(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 $(info -- KDIR: $(KDIR))
 $(info -- MDIR: $(MDIR))
 
-# compliant to last upstream kernel change as of 623eba3
-KSU_VERSION := 32651
-KSU_VERSION_TAG := v3.3.0
-KSU_KSUN_TAG := v3.4.0
+# compliant to UAPI 6 multi-manager expectations
+KSU_VERSION := 32737
+KSU_VERSION_TAG := v3.3.1
+KSU_KSUN_TAG := v3.4.2
 KSU_RESUKISU_TAG := v4.2.0
-KSU_KSUN_VERSION := $(shell echo $$(($(KSU_VERSION) + 658)))
-KSU_RESUKISU_VERSION := $(shell echo $$(($(KSU_VERSION) + 2521)))
+KSU_KSUN_VERSION := $(shell echo $$(($(KSU_VERSION) + 659)))
+KSU_RESUKISU_VERSION := $(shell echo $$(($(KSU_VERSION) + 2475)))
 
 ccflags-y += -DKSU_VERSION=$(KSU_VERSION) -DKSU_VERSION_TAG=\"$(KSU_VERSION_TAG)\" \
              -DKSU_KSUN_VERSION=$(KSU_KSUN_VERSION) -DKSU_KSUN_TAG=\"$(KSU_KSUN_TAG)\" \
