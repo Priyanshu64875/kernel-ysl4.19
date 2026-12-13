@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VARIANT="${1:-KSU}"
+VARIANT="${1:-Stock}"
 case "$VARIANT" in
-    KSU|NonKSU|OC-NoKSU) ;;
+    Stock|OC) ;;
     *)
-        echo "ERROR: unknown variant '$VARIANT' (use KSU, NonKSU or OC-NoKSU)" >&2
+        echo "ERROR: unknown variant '$VARIANT' (use Stock or OC)" >&2
         exit 1
         ;;
 esac
@@ -20,7 +20,7 @@ CLANG_DIR="${CLANG_DIR:-$ROOTDIR/clang-zyc}"
 OFFLINE="${OFFLINE:-0}"
 CLEAN="${CLEAN:-1}"
 USE_CCACHE="${USE_CCACHE:-0}"
-KERNEL_NAME="Snady-Kernel-v1"
+KERNEL_NAME="Snady-Kernel-v2.0"
 DEVICE="ysl"
 
 if [ -d "$CLANG_DIR/bin" ]; then
@@ -48,16 +48,8 @@ mkdir -p "$OUTDIR"
 
 make O=out ARCH=arm64 "$DEFCONFIG" "$FRAGMENT"
 
-case "$VARIANT" in
-    NonKSU|OC-NoKSU)
-        echo "[+] Disabling KernelSU + SuSFS for $VARIANT build"
-        ./scripts/config --file out/.config -d KSU -d KSU_SUSFS
-        make O=out ARCH=arm64 olddefconfig
-        ;;
-esac
-
-if [ "$VARIANT" = "OC-NoKSU" ]; then
-    echo "[+] Applying overclock patch (CPU 2208 MHz / GPU 700 MHz)"
+if [ "$VARIANT" = "OC" ]; then
+    echo "[+] Applying overclock patch (CPU 2208 MHz / GPU 700 MHz / 30-120 Hz DFPS)"
     python3 scripts/snady_oc.py
 fi
 
@@ -129,25 +121,13 @@ for opt in "${REQUIRED_BT_OFF_OPTS[@]}"; do
     fi
 done
 
-if [ "$VARIANT" != "NonKSU" ] && [ "$VARIANT" != "OC-NoKSU" ]; then
-    for ksu_opt in CONFIG_KSU=y CONFIG_KSU_TAMPER_SYSCALL_TABLE=y CONFIG_KSU_LSM_SECURITY_HOOKS=y; do
-        if ! grep -qx "$ksu_opt" out/.config; then
-            echo "ERROR: Required KernelSU option missing after config merge: $ksu_opt" >&2
-            exit 1
-        fi
-    done
-    ksu_version=$(sed -n 's/^KSU_VERSION := //p' drivers/kernelsu/Makefile | head -n1 | tr -d '\r')
-    case "$ksu_version" in
-        ''|*[!0-9]*)
-            echo "ERROR: Could not read a numeric KSU_VERSION from drivers/kernelsu/Makefile (found: '${ksu_version}')" >&2
-            exit 1
-            ;;
-    esac
-    if [ "$ksu_version" -lt 32651 ]; then
-        echo "ERROR: KSU_VERSION must be >= 32651 for UAPI 6 multi-manager support (found: $ksu_version)" >&2
+echo "[+] Verifying FolkPatch / KernelPatch kallsyms options in out/.config"
+for kp_opt in CONFIG_KALLSYMS=y CONFIG_KALLSYMS_ALL=y; do
+    if ! grep -qx "$kp_opt" out/.config; then
+        echo "ERROR: Required FolkPatch option missing after config merge: $kp_opt" >&2
         exit 1
     fi
-fi
+done
 
 echo "[+] Building Image.gz-dtb with clang..."
 START_TS=$(date +%s)

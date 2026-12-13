@@ -1,4 +1,4 @@
-name: Build Snady Kernel (4.19 + KSU-Next + SuSFS)
+name: Build Snady Kernel v2.0 (4.19 + FolkPatch Ready)
 
 on:
   workflow_dispatch:
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [KSU, NonKSU, OC-NoKSU]
+        variant: [Stock, OC]
 
     steps:
       - name: Checkout repository
@@ -87,22 +87,16 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download KSU AnyKernel zip
+      - name: Download Stock AnyKernel zip
         uses: actions/download-artifact@v4
         with:
-          name: anykernel-zip-KSU
+          name: anykernel-zip-Stock
           path: release_assets
 
-      - name: Download NonKSU AnyKernel zip
+      - name: Download OC AnyKernel zip
         uses: actions/download-artifact@v4
         with:
-          name: anykernel-zip-NonKSU
-          path: release_assets
-
-      - name: Download OC-NoKSU AnyKernel zip
-        uses: actions/download-artifact@v4
-        with:
-          name: anykernel-zip-OC-NoKSU
+          name: anykernel-zip-OC
           path: release_assets
 
       - name: Publish GitHub release
@@ -110,89 +104,61 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ls -lh release_assets/
-          TAG="v1.${{ github.run_number }}-exp"
-          TITLE="Snady Kernel ${TAG} Experimental (YSL 4.19)"
+          TAG="v2.0"
+          TITLE="Snady Kernel v2.0 (YSL 4.19)"
           cat <<'EOF' > release_notes.md
-          # Snady Kernel v1 - Redmi Y2 / S2 (`ysl` / `msm8953`)
+          # Snady Kernel v2.0 - Redmi Y2 / S2 (`ysl` / `msm8953`)
 
-          Linux `4.19.325` · ZyC Clang 12 · Android 13-17 (EROFS + F2FS + eBPF `5.10.256` spoof)
+          Linux `4.19.325` · ZyC Clang 12 · Android 13-17 · **FolkPatch / KernelPatch Ready**
 
-          This is an **experimental** release (private draft). Three flashable AnyKernel3 packages are attached:
-
-          | Package | Root | CPU / GPU |
+          | Package | Root | Clocks & Display |
           | --- | --- | --- |
-          | `Snady-Kernel-v1-KSU-*.zip` | KernelSU UAPI 6 Multi-Manager (KSU-Next v3.4.2 / KSU v3.3.1 / SukiSU / BakaSU / xxKSU) | stock clocks |
-          | `Snady-Kernel-v1-NonKSU-*.zip` | none | stock clocks |
-          | `Snady-Kernel-v1-OC-NoKSU-*.zip` | none | CPU up to 2.208 GHz, GPU 700 MHz, 30-120 Hz DFPS (90 Hz default, exp.) |
+          | `Snady-Kernel-v2.0-Stock-*.zip` | Patchable with **FolkPatch** (`CONFIG_KALLSYMS_ALL=y`) | Stock clocks & 60 Hz |
+          | `Snady-Kernel-v2.0-OC-*.zip` | Patchable with **FolkPatch** (`CONFIG_KALLSYMS_ALL=y`) | CPU 2.208 GHz, GPU 700 MHz, 30–120 Hz DFPS (90 Hz default) |
 
           ---
 
-          ## Highlights
+          ## What's Changed in v2.0
 
-          ### External speaker & screen-off call audio
-          - Fixed `SPK PA` (`MSM89XX_PMIC_ANALOG_SPKR_DRV_CTL`, bit `7`) and `LINEOUT PA` (`MSM89XX_PMIC_ANALOG_RX_LO_EN_CTL`, bit `6`) DAPM widget controls in `msm-analog-cdc.c`, and moved `LINEOUT PA` / `msm_anlg_cdc_codec_enable_lo_pa` shutdown from `POST_PMD` to `PRE_PMD` so the external PA closes cleanly before mute/power-down.
-          - Moved `snd_soc_dapm_ignore_suspend` for `LINEOUT` and `Ext Spk` from `dig_cdc` to `ana_cdc` in `msm8952.c` (`LINEOUT` and `Ext Spk` belong to the analog codec), preventing the external speaker from shutting off when the screen turns off during speakerphone calls.
-          - Added the missing SLIMbus `msm-dai-q6-dev.16384`–`16393` entries to `asoc-cpu-names` in `msm8953-audio.dtsi` so all CPU DAI endpoint indices align.
+          ### Root (FolkPatch / KernelPatch Ready)
+          - Removed the in-tree `drivers/kernelsu/` driver (`CONFIG_KSU` disabled).
+          - Enabled `CONFIG_KALLSYMS=y` and `CONFIG_KALLSYMS_ALL=y` in `mi8953.config` so **FolkPatch** ([LyraVoid/FolkPatch](https://github.com/LyraVoid/FolkPatch/releases)) can patch `boot.img` cleanly on Linux `4.19`.
+
+          ### Display Refresh Rate & Overclocking (`OC` package only)
+          - Enabled `30–120 Hz` Dynamic FPS bounds (`dfps_immediate_porch_mode_vfp`, default `90 Hz`, `min=30`, `max=120`) across `ysl` video-mode panels (`Truly`, `AUO`, `Shenchao ILI9881C`) in `display.dtsi`.
+          - Switch refresh rate anytime via ROM Display settings or ADB: `settings put system peak_refresh_rate 60.0` / `90.0` and `min_refresh_rate 30.0` / `60.0` (check live rate with `cat /sys/class/graphics/fb0/measured_fps`).
+          - CPU `2150.4` / `2208 MHz` (speed-bin 0) and GPU `700 MHz` (`gpll3`) OC kept in `OC` only; `Stock` stays at stock clocks and `60 Hz`.
+
+          ### Battery & Charging
+          - Raised `qcom,float-voltage-mv` to `4400` mV, re-enabled `qcom,autoadjust-vfloat`, removed `qcom,float-voltage-comp` (`FV_CMP_CFG` not cleared on `ysl`), and aligned `qcom,fg-cc-cv-threshold-mv` (`4390` mV) and `qcom,fg-iterm-ma` (`400` mA) in `battery.dtsi` so charging completes to `100%` instead of terminating around `95–96%`.
+
+          ### External Speaker & Screen-Off Call Audio
+          - Fixed `SPK PA` (bit `7`), `LINEOUT PA` (bit `6` + `PRE_PMD`), `snd_soc_dapm_ignore_suspend` on `ana_cdc` (`LINEOUT`, `Ext Spk`), and missing `msm8953-audio.dtsi` SLIMbus DAI names.
           - Credits: **[@buliwaif3-coder](https://github.com/buliwaif3-coder/ysl-kernel-gpio-audio-fix)** (`patches/YSL_4.19_Kaite_active_branch_candidate.patch`).
 
-          ### KernelSU (KSU package — UAPI 6 Multi-Manager)
-          - Replaced the legacy v1.x driver (`SuCompat disabled` / `v3.x` `ksuctl` mismatch) with **Ghnkz/KernelSU** UAPI 6 Multi-Manager (`KERNEL_SU_UAPI_VERSION = 6`, `EVENT_SERVICES`, `KSU_IOCTL_LOOKUP_SYMBOLS`; reports `32737` / `33396` / `35212` per manager) so UAPI 6 managers enable all features without "Kernel update required".
-          - Use any latest **non-spoofed** UAPI 6 manager APK (matching Mi8953 Telegram `KSU-MANAGER-11-19` guide):
-            - **KernelSU-Next v3.4.2+** — [GitHub Releases](https://github.com/KernelSU-Next/KernelSU-Next/releases)
-            - **KernelSU Official v3.3.1+** — [GitHub Releases](https://github.com/tiann/KernelSU/releases)
-            - **xxKSU** (`backslashxx`) — [GitHub Releases](https://github.com/backslashxx/KernelSU/releases)
-            - **MidoriSU / KowSU / MamboSU / BakaSU v4.2.0 / FinaSU v1.6.3 / SukiSU v3.0.0 / KAZESU** (official non-spoofed APKs verified in-kernel by `apk_sign.c`).
-          - Do **not** use spoofed APKs or legacy v1.x managers on this build.
-          - Credits: **[Ghnkz/KernelSU](https://github.com/Ghnkz/KernelSU)** & Mi8953 Telegram community (`KSU-MANAGER-11-19`).
-
-          ### Bluetooth calling (HFP / SCO)
-          - Returned the Bluetooth config to the stock YSL layout used by the reference 4.19.325 kernel: the controller is owned by Android's userspace BT stack (`bt_power` / `hciattach` over `ttyHS0`), with `CONFIG_BT=y`, `CONFIG_MSM_BT_POWER=y` and `CONFIG_BTFM_SLIM_WCN3990=y`.
-          - Kept the in-kernel BlueZ host stack off (`CONFIG_BT_BREDR`, `CONFIG_BT_LE`, `CONFIG_BT_HCIUART`, `CONFIG_SERIAL_DEV_BUS` disabled). Enabling it in the previous build made the kernel grab the controller from userspace, which is what broke HFP/SCO call audio.
-          - `CONFIG_SERIAL_MSM_HS` (high-speed UART / HCI line discipline) and `CONFIG_SLIMBUS_MSM_NGD` stay enabled, and the board DTS is back to the reference state so the bootloader-owned BT UART is not overridden.
-          - Call audio keeps using the LPASS internal BT-SCO dais (`msm-dai-q6-dev.12288/12289`) that stock DSP firmware routes to the QCA combo.
-
-          ### High-resolution audio
-          - Primary MI2S playback now defaults to 24-bit samples (`S24_LE`) with a correct 32-bit clock (`mi2s_rx_bits_per_sample = 32`) instead of forcing 16-bit.
-          - `PRI_MI2S_RX BitFormat` still exposes `S16_LE` / `S24_LE` / `S24_3LE`, and `PRI_MI2S_RX SampleRate` keeps `48 / 96 / 192 kHz`, matching the internal analog/digital codec DAI caps (`S16/S24/S24_3`, 8 kHz - 192 kHz).
-          - USB audio (`CONFIG_SND_USB_AUDIO=y`) remains built in for external high-res DACs.
-
-          ### Overclocking (OC-NoKSU package only)
-          - CPU: added `2150.4 MHz` and `2208 MHz` levels to the speed-bin-0 DVFS table (speed-bin-7 already carried them); the PLL already advertises a `2.208 GHz` `max_rate`.
-          - GPU: added a `700 MHz` Adreno 506 power level, the matching `gpll3` entry in `ftbl_gfx3d_clk_src`, and the `gfxfreq-corner` mapping at the existing Turbo corner.
-          - Display (experimental): enabled `30–120 Hz` Dynamic FPS bounds (`dfps_immediate_porch_mode_vfp`, default `90 Hz`, `min=30`, `max=120`) across `ysl` video-mode panels (`Truly`, `AUO`, `Shenchao ILI9881C`) in `display.dtsi`.
-          - The patch is applied by `scripts/snady_oc.py` at build time only for `OC-NoKSU`; the KSU and NonKSU packages stay at stock clocks and 60 Hz.
-          - Devices fused as speed-bin 2/6 keep their 7-corner CV table and are intentionally not pushed past 2016 MHz.
-
-          ### RAM management
-          - zram now defaults to `lz4` instead of `lzo-rle` (faster in the kernel's hot path).
-          - Enabled zram writeback and memory tracking (`CONFIG_ZRAM_WRITEBACK=y`, `CONFIG_ZRAM_MEMORY_TRACKING=y`) and removed the bogus `CONFIG_ZRAM_DEFAULT_COMP_ALGORITHM` Kconfig line that had no backing symbol.
-          - Installer appends a marker-guarded `on property:sys.boot_completed=1` block to `init.rc`:
-            `swappiness=100`, `vfs_cache_pressure=60`, `min_free_kbytes=32768`, `watermark_scale_factor=150`, `page-cluster=0`, `read_ahead_kb=1024`.
-
-          ### Installer
-          - New sand/rain themed AnyKernel3 splash and sign-off, with a live variant readout (`KSU`, `NonKSU`, `OC-NoKSU`).
-          - Device check kept for `ysl` / `YSL` / `mi8953` / `Mi8953`; ramdisk patching stays systemless and cleans up after itself.
-
-          ### Kept from v1
-          - Camera / torch, charging + APSD, IPv4 / 464XLAT / eBPF networking, display and touch fixes, EROFS, F2FS, exFAT, NTFS, SquashFS, OverlayFS, WireGuard, BFQ.
-
           ---
 
-          ## Flashing
+          ## Flashing & Rooting with FolkPatch
 
-          1. Back up the `boot` partition in TWRP / OrangeFox.
-          2. Flash exactly one package:
-             - `KSU` for root + hiding,
-             - `NonKSU` for a clean rootless build,
-             - `OC-NoKSU` for rootless with CPU/GPU overclock.
-          3. Reboot. If the OC package is unstable on your bin, re-flash `NonKSU`.
-
-          Experimental release. If you hit a problem, please report the package name, your KernelSU manager version and a `dmesg` log.
-
-          ---
+          1. Back up `boot` in TWRP / OrangeFox and flash either `Stock` or `OC` (`v2.0`).
+          2. For root, install the latest **[FolkPatch](https://github.com/LyraVoid/FolkPatch/releases)** app and patch your `boot.img` directly inside FolkPatch.
 
           Made with sand and patience by Priyanshu (@Priyanshu64875)
           EOF
+          AUTO_NOTES=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+            -f tag_name="$TAG" \
+            -f target_commitish="${GITHUB_SHA}" \
+            --jq .body 2>/dev/null || true)
+          if [ -n "$AUTO_NOTES" ]; then
+            {
+              echo ""
+              echo "---"
+              echo ""
+              echo "## Commit Changelog"
+              echo ""
+              echo "$AUTO_NOTES"
+            } >> release_notes.md
+          fi
           if gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release upload "$TAG" release_assets/*.zip --repo "${GITHUB_REPOSITORY}" --clobber
             gh release edit "$TAG" --repo "${GITHUB_REPOSITORY}" --draft --prerelease --title "$TITLE" --notes-file release_notes.md
