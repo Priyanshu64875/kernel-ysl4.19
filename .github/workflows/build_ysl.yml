@@ -105,7 +105,7 @@ jobs:
           name: anykernel-zip-OC-NoKSU
           path: release_assets
 
-      - name: Publish GitHub prerelease
+      - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -117,7 +117,7 @@ jobs:
 
           Linux `4.19.325` · ZyC Clang 12 · Android 13-17 (EROFS + F2FS + eBPF `5.10.256` spoof)
 
-          This is a pre-release build. Three flashable AnyKernel3 packages are attached:
+          This is a stable release. Three flashable AnyKernel3 packages are attached:
 
           | Package | Root | CPU / GPU |
           | --- | --- | --- |
@@ -128,6 +128,12 @@ jobs:
           ---
 
           ## Highlights
+
+          ### KernelSU (KSU package)
+          - Fixed the "unsupported kernel / features disabled" state in the KernelSU-Next manager. The vendored legacy driver now reports UAPI `12851` instead of `12600`; the manager requires at least `12797` before it enables root and the superuser/module screens.
+          - Use the matching legacy manager: **KernelSU-Next v1.1.1** — [normal APK](https://github.com/KernelSU-Next/KernelSU-Next/releases/download/v1.1.1/KernelSU_Next_v1.1.1_12851-release.apk) · [spoofed APK](https://github.com/KernelSU-Next/KernelSU-Next/releases/download/v1.1.1/KernelSU_Next_v1.1.1-spoofed_12851-release.apk).
+          - Do **not** use the KernelSU-Next v3.x managers on this kernel. They speak the new ioctl/LKM UAPI and target GKI 5.10+; the 4.19 non-GKI driver in this package uses the legacy UAPI.
+          - The manager signing certificate is pinned in-kernel (`EXPECTED_NEXT_HASH = 79e59011…`), so `become_manager` succeeds on first launch with no extra steps.
 
           ### Bluetooth calling (HFP / SCO)
           - Returned the Bluetooth config to the stock YSL layout used by the reference 4.19.325 kernel: the controller is owned by Android's userspace BT stack (`bt_power` / `hciattach` over `ttyHS0`), with `CONFIG_BT=y`, `CONFIG_MSM_BT_POWER=y` and `CONFIG_BTFM_SLIM_WCN3990=y`.
@@ -170,7 +176,7 @@ jobs:
              - `OC-NoKSU` for rootless with CPU/GPU overclock.
           3. Reboot. If the OC package is unstable on your bin, re-flash `NonKSU`.
 
-          Pre-release: please report instability, especially BT call audio and OC thermals.
+          Stable release. If you hit a problem, please report the package name, your KernelSU manager version and a `dmesg` log.
 
           ---
 
@@ -178,12 +184,11 @@ jobs:
           EOF
           if gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release upload "$TAG" release_assets/*.zip --repo "${GITHUB_REPOSITORY}" --clobber
-            gh release edit "$TAG" --repo "${GITHUB_REPOSITORY}" --title "$TITLE" --notes-file release_notes.md --prerelease
+            gh release edit "$TAG" --repo "${GITHUB_REPOSITORY}" --title "$TITLE" --notes-file release_notes.md
           else
             gh release create "$TAG" release_assets/*.zip \
               --repo "${GITHUB_REPOSITORY}" \
               --target "${GITHUB_SHA}" \
               --title "$TITLE" \
-              --notes-file release_notes.md \
-              --prerelease
+              --notes-file release_notes.md
           fi

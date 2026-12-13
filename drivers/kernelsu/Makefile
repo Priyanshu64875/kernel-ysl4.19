@@ -16,9 +16,12 @@ ccflags-y += -I$(objtree)/security/selinux -include $(srctree)/include/uapi/asm-
 
 obj-$(CONFIG_KSU) += kernelsu.o
 
-# Fixed static version for vendored KernelSU-Next (no nested .git unshallow)
+# Fixed static version for vendored KernelSU-Next (no nested .git unshallow).
+# This must match the legacy KernelSU-Next manager UAPI (v1.1.x = 12851).
+# The manager disables root/features when the kernel reports < 12797, and the
+# v3.x managers use the new ioctl/LKM UAPI which this 4.19 driver does not speak.
 ifndef KSU_VERSION
-KSU_VERSION := 12600
+KSU_VERSION := 12851
 endif
 $(info -- KernelSU-Next version: $(KSU_VERSION))
 ccflags-y += -DKSU_VERSION=$(KSU_VERSION)

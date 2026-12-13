@@ -140,6 +140,17 @@ if [ "$VARIANT" != "NonKSU" ] && [ "$VARIANT" != "OC-NoKSU" ]; then
         echo "ERROR: CONFIG_KSU_KPROBES_HOOK must remain disabled on 4.19 manual-hook build" >&2
         exit 1
     fi
+    ksu_version=$(sed -n 's/^KSU_VERSION := //p' drivers/kernelsu/Makefile | head -n1 | tr -d '\r')
+    case "$ksu_version" in
+        ''|*[!0-9]*)
+            echo "ERROR: Could not read a numeric KSU_VERSION from drivers/kernelsu/Makefile (found: '${ksu_version}')" >&2
+            exit 1
+            ;;
+    esac
+    if [ "$ksu_version" -lt 12797 ]; then
+        echo "ERROR: KSU_VERSION must be >= 12797 for the KernelSU-Next v1.1.x manager (found: $ksu_version)" >&2
+        exit 1
+    fi
 fi
 
 echo "[+] Building Image.gz-dtb with clang..."
