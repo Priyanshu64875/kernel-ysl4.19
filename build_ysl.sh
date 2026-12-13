@@ -100,17 +100,31 @@ REQUIRED_NET_OPTS=(
     CONFIG_IPV6_SIT=y
     CONFIG_IPV6_TUNNEL=y
     CONFIG_BT=y
-    CONFIG_BT_BREDR=y
-    CONFIG_BT_LE=y
-    CONFIG_BT_HCIUART=y
-    CONFIG_BT_HCIUART_H4=y
-    CONFIG_BT_HCIUART_QCA=y
-    CONFIG_SERIAL_DEV_BUS=y
+    CONFIG_MSM_BT_POWER=y
+    CONFIG_BTFM_SLIM=y
+    CONFIG_BTFM_SLIM_WCN3990=y
+    CONFIG_SLIMBUS_MSM_NGD=y
     CONFIG_SERIAL_MSM_HS=y
 )
 for opt in "${REQUIRED_NET_OPTS[@]}"; do
     if ! grep -qx "$opt" out/.config; then
         echo "ERROR: Required WLAN/network option missing after config merge: $opt" >&2
+        exit 1
+    fi
+done
+
+# Bluetooth must stay on the stock userspace-HCI layout: Android's bt_power/hciattach
+# owns the controller over ttyHS0. Enabling the in-kernel host stack or hci_uart would
+# grab the controller and break HFP/SCO call audio.
+REQUIRED_BT_OFF_OPTS=(
+    "# CONFIG_BT_BREDR is not set"
+    "# CONFIG_BT_LE is not set"
+    "# CONFIG_BT_HCIUART is not set"
+    "# CONFIG_SERIAL_DEV_BUS is not set"
+)
+for opt in "${REQUIRED_BT_OFF_OPTS[@]}"; do
+    if ! grep -qx "$opt" out/.config; then
+        echo "ERROR: Bluetooth must keep the userspace HCI layout: $opt" >&2
         exit 1
     fi
 done

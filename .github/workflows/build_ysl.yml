@@ -129,13 +129,11 @@ jobs:
 
           ## Highlights
 
-          ### Bluetooth calling fixed (HFP / SCO)
-          - Enabled the missing BR/EDR and LE host stack (`CONFIG_BT_BREDR=y`, `CONFIG_BT_LE=y`).
-          - Added the full classic profile set required by A2DP/HFP/PAN/HID: `RFCOMM` (+ `RFCOMM_TTY`), `BNEP` (+ `MC_FILTER` / `PROTO_FILTER`), `HIDP`, `BT_HS`.
-          - Added the QCA HCI transport: `BT_HCIUART`, `BT_HCIUART_SERDEV`, `BT_HCIUART_H4`, `BT_HCIUART_QCA`, `SERIAL_DEV_BUS`, `BT_QCA`.
-          - Enabled the Bluetooth UART on the board DTS (`&blsp1_uart1` -> `/dev/ttyHS0`), so userspace `bt_power` / `hciattach` can attach the controller.
-          - Kept `CONFIG_MSM_BT_POWER` and the existing `bt_sco_rx` / `bt_sco_tx` LPASS backend DAIs (`msm-dai-q6-dev.12288/12289`), so wideband 16 kHz SCO call audio now has a working path.
-          - `CONFIG_SERIAL_MSM_HS` high-speed UART driver retained for the BT line discipline.
+          ### Bluetooth calling (HFP / SCO)
+          - Returned the Bluetooth config to the stock YSL layout used by the reference 4.19.325 kernel: the controller is owned by Android's userspace BT stack (`bt_power` / `hciattach` over `ttyHS0`), with `CONFIG_BT=y`, `CONFIG_MSM_BT_POWER=y` and `CONFIG_BTFM_SLIM_WCN3990=y`.
+          - Kept the in-kernel BlueZ host stack off (`CONFIG_BT_BREDR`, `CONFIG_BT_LE`, `CONFIG_BT_HCIUART`, `CONFIG_SERIAL_DEV_BUS` disabled). Enabling it in the previous build made the kernel grab the controller from userspace, which is what broke HFP/SCO call audio.
+          - `CONFIG_SERIAL_MSM_HS` (high-speed UART / HCI line discipline) and `CONFIG_SLIMBUS_MSM_NGD` stay enabled, and the board DTS is back to the reference state so the bootloader-owned BT UART is not overridden.
+          - Call audio keeps using the LPASS internal BT-SCO dais (`msm-dai-q6-dev.12288/12289`) that stock DSP firmware routes to the QCA combo.
 
           ### High-resolution audio
           - Primary MI2S playback now defaults to 24-bit samples (`S24_LE`) with a correct 32-bit clock (`mi2s_rx_bits_per_sample = 32`) instead of forcing 16-bit.
