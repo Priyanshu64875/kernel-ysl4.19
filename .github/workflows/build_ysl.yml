@@ -121,7 +121,7 @@ jobs:
 
           | Package | Root | CPU / GPU |
           | --- | --- | --- |
-          | `Snady-Kernel-v1-KSU-*.zip` | KernelSU-Next + SuSFS 1.5.5 | stock clocks |
+          | `Snady-Kernel-v1-KSU-*.zip` | KernelSU UAPI 6 Multi-Manager (KSU-Next v3.4.2 / KSU v3.3.1 / SukiSU / BakaSU / xxKSU) | stock clocks |
           | `Snady-Kernel-v1-NonKSU-*.zip` | none | stock clocks |
           | `Snady-Kernel-v1-OC-NoKSU-*.zip` | none | CPU up to 2.208 GHz, GPU 700 MHz |
 
@@ -129,11 +129,21 @@ jobs:
 
           ## Highlights
 
-          ### KernelSU (KSU package)
-          - Fixed the "unsupported kernel / features disabled" state in the KernelSU-Next manager. The vendored legacy driver now reports UAPI `12851` instead of `12600`; the manager requires at least `12797` before it enables root and the superuser/module screens.
-          - Use the matching legacy manager: **KernelSU-Next v1.1.1** — [normal APK](https://github.com/KernelSU-Next/KernelSU-Next/releases/download/v1.1.1/KernelSU_Next_v1.1.1_12851-release.apk) · [spoofed APK](https://github.com/KernelSU-Next/KernelSU-Next/releases/download/v1.1.1/KernelSU_Next_v1.1.1-spoofed_12851-release.apk).
-          - Do **not** use the KernelSU-Next v3.x managers on this kernel. They speak the new ioctl/LKM UAPI and target GKI 5.10+; the 4.19 non-GKI driver in this package uses the legacy UAPI.
-          - The manager signing certificate is pinned in-kernel (`EXPECTED_NEXT_HASH = 79e59011…`), so `become_manager` succeeds on first launch with no extra steps.
+          ### External speaker & screen-off call audio
+          - Fixed `SPK PA` (`MSM89XX_PMIC_ANALOG_SPKR_DRV_CTL`, bit `7`) and `LINEOUT PA` (`MSM89XX_PMIC_ANALOG_RX_LO_EN_CTL`, bit `6`) DAPM widget controls in `msm-analog-cdc.c`, and moved `LINEOUT PA` / `msm_anlg_cdc_codec_enable_lo_pa` shutdown from `POST_PMD` to `PRE_PMD` so the external PA closes cleanly before mute/power-down.
+          - Moved `snd_soc_dapm_ignore_suspend` for `LINEOUT` and `Ext Spk` from `dig_cdc` to `ana_cdc` in `msm8952.c` (`LINEOUT` and `Ext Spk` belong to the analog codec), preventing the external speaker from shutting off when the screen turns off during speakerphone calls.
+          - Added the missing SLIMbus `msm-dai-q6-dev.16384`–`16393` entries to `asoc-cpu-names` in `msm8953-audio.dtsi` so all CPU DAI endpoint indices align.
+          - Credits: **[@buliwaif3-coder](https://github.com/buliwaif3-coder/ysl-kernel-gpio-audio-fix)** (`patches/YSL_4.19_Kaite_active_branch_candidate.patch`).
+
+          ### KernelSU (KSU package — UAPI 6 Multi-Manager)
+          - Replaced the legacy v1.x driver (`SuCompat disabled` / `v3.x` `ksuctl` mismatch) with **Ghnkz/KernelSU** UAPI 6 Multi-Manager (`CONFIG_KSU_TAMPER_SYSCALL_TABLE=y` + `CONFIG_KSU_LSM_SECURITY_HOOKS=y`, built-in `kernel_umount`, `selinux_hide`, `adb_root`, and `sulog`; reports `32651` / `33309` / `35172` per manager).
+          - Use any latest **non-spoofed** UAPI 6 manager APK (matching Mi8953 Telegram `KSU-MANAGER-11-19` guide):
+            - **KernelSU-Next v3.4.2+** — [GitHub Releases](https://github.com/KernelSU-Next/KernelSU-Next/releases)
+            - **KernelSU Official v3.3.1+** — [GitHub Releases](https://github.com/tiann/KernelSU/releases)
+            - **xxKSU** (`backslashxx`) — [GitHub Releases](https://github.com/backslashxx/KernelSU/releases)
+            - **MidoriSU / KowSU / MamboSU / BakaSU v4.2.0 / FinaSU v1.6.3 / SukiSU v3.0.0 / KAZESU** (official non-spoofed APKs verified in-kernel by `apk_sign.c`).
+          - Do **not** use spoofed APKs or legacy v1.x managers on this build.
+          - Credits: **[Ghnkz/KernelSU](https://github.com/Ghnkz/KernelSU)** & Mi8953 Telegram community (`KSU-MANAGER-11-19`).
 
           ### Bluetooth calling (HFP / SCO)
           - Returned the Bluetooth config to the stock YSL layout used by the reference 4.19.325 kernel: the controller is owned by Android's userspace BT stack (`bt_power` / `hciattach` over `ttyHS0`), with `CONFIG_BT=y`, `CONFIG_MSM_BT_POWER=y` and `CONFIG_BTFM_SLIM_WCN3990=y`.

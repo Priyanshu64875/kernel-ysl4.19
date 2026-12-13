@@ -130,16 +130,12 @@ for opt in "${REQUIRED_BT_OFF_OPTS[@]}"; do
 done
 
 if [ "$VARIANT" != "NonKSU" ] && [ "$VARIANT" != "OC-NoKSU" ]; then
-    for ksu_opt in CONFIG_KSU=y CONFIG_KSU_SUSFS=y; do
+    for ksu_opt in CONFIG_KSU=y CONFIG_KSU_TAMPER_SYSCALL_TABLE=y CONFIG_KSU_LSM_SECURITY_HOOKS=y; do
         if ! grep -qx "$ksu_opt" out/.config; then
             echo "ERROR: Required KernelSU option missing after config merge: $ksu_opt" >&2
             exit 1
         fi
     done
-    if grep -qx "CONFIG_KSU_KPROBES_HOOK=y" out/.config; then
-        echo "ERROR: CONFIG_KSU_KPROBES_HOOK must remain disabled on 4.19 manual-hook build" >&2
-        exit 1
-    fi
     ksu_version=$(sed -n 's/^KSU_VERSION := //p' drivers/kernelsu/Makefile | head -n1 | tr -d '\r')
     case "$ksu_version" in
         ''|*[!0-9]*)
@@ -147,8 +143,8 @@ if [ "$VARIANT" != "NonKSU" ] && [ "$VARIANT" != "OC-NoKSU" ]; then
             exit 1
             ;;
     esac
-    if [ "$ksu_version" -lt 12797 ]; then
-        echo "ERROR: KSU_VERSION must be >= 12797 for the KernelSU-Next v1.1.x manager (found: $ksu_version)" >&2
+    if [ "$ksu_version" -lt 32651 ]; then
+        echo "ERROR: KSU_VERSION must be >= 32651 for UAPI 6 multi-manager support (found: $ksu_version)" >&2
         exit 1
     fi
 fi

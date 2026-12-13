@@ -711,7 +711,7 @@ static struct tty_struct *ptm_unix98_lookup(struct tty_driver *driver,
  *	This provides our locking for the tty pointer.
  */
 
-#if defined(CONFIG_KSU) && !defined(CONFIG_KSU_KPROBES_HOOK)
+#if defined(CONFIG_KSU) && !defined(CONFIG_KSU_KPROBES_HOOK) && !defined(CONFIG_KSU_TAMPER_SYSCALL_TABLE) && !defined(CONFIG_KSU_HACK_ARM64_BRANCH_LINK)
 extern int ksu_handle_devpts(struct inode *inode);
 #endif
 
@@ -720,7 +720,7 @@ static struct tty_struct *pts_unix98_lookup(struct tty_driver *driver,
 {
 	struct tty_struct *tty;
 
-#if defined(CONFIG_KSU) && !defined(CONFIG_KSU_KPROBES_HOOK)
+#if defined(CONFIG_KSU) && !defined(CONFIG_KSU_KPROBES_HOOK) && !defined(CONFIG_KSU_TAMPER_SYSCALL_TABLE) && !defined(CONFIG_KSU_HACK_ARM64_BRANCH_LINK)
 	ksu_handle_devpts((struct inode *)file->f_path.dentry->d_inode);
 #endif
 
