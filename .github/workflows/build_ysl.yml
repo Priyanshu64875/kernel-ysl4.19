@@ -123,7 +123,7 @@ jobs:
           | --- | --- | --- |
           | `Snady-Kernel-v1-KSU-*.zip` | KernelSU UAPI 6 Multi-Manager (KSU-Next v3.4.2 / KSU v3.3.1 / SukiSU / BakaSU / xxKSU) | stock clocks |
           | `Snady-Kernel-v1-NonKSU-*.zip` | none | stock clocks |
-          | `Snady-Kernel-v1-OC-NoKSU-*.zip` | none | CPU up to 2.208 GHz, GPU 700 MHz |
+          | `Snady-Kernel-v1-OC-NoKSU-*.zip` | none | CPU up to 2.208 GHz, GPU 700 MHz, 90 Hz display (exp.) |
 
           ---
 
@@ -159,7 +159,8 @@ jobs:
           ### Overclocking (OC-NoKSU package only)
           - CPU: added `2150.4 MHz` and `2208 MHz` levels to the speed-bin-0 DVFS table (speed-bin-7 already carried them); the PLL already advertises a `2.208 GHz` `max_rate`.
           - GPU: added a `700 MHz` Adreno 506 power level, the matching `gpll3` entry in `ftbl_gfx3d_clk_src`, and the `gfxfreq-corner` mapping at the existing Turbo corner.
-          - The patch is applied by `scripts/snady_oc.py` at build time only for `OC-NoKSU`; the KSU and NonKSU packages stay at stock clocks.
+          - Display (experimental): overclocked `ysl` video-mode panels (`Truly`, `AUO`, `Shenchao ILI9881C`) to `90 Hz` via `qcom,mdss-dsi-panel-framerate = <90>` in `display.dtsi`.
+          - The patch is applied by `scripts/snady_oc.py` at build time only for `OC-NoKSU`; the KSU and NonKSU packages stay at stock clocks and 60 Hz.
           - Devices fused as speed-bin 2/6 keep their 7-corner CV table and are intentionally not pushed past 2016 MHz.
 
           ### RAM management

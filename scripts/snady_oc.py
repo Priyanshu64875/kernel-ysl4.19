@@ -27,6 +27,7 @@ import sys
 DTS = "arch/arm64/boot/dts/vendor/qcom/msm8953.dtsi"
 GPU_DTS = "arch/arm64/boot/dts/vendor/qcom/msm8953-gpu.dtsi"
 CLK = "drivers/clk/msm/clock-gcc-8953.c"
+DISP_DTS = "arch/arm64/boot/dts/vendor/qcom/mi8953/ysl/display.dtsi"
 
 CPU_BLOCK = "qcom,speed0-bin-v0-cl"
 CPU_EXTRA = "< 2150400000 8>,\n\t\t\t< 2208000000 9>"
@@ -172,6 +173,25 @@ def patch_gpu_levels(gpu):
     gpu.dirty = True
 
 
+def patch_display_90hz(disp):
+    if "qcom,mdss-dsi-panel-framerate = <90>;" in disp.text:
+        return
+    anchors = [
+        "&dsi_truly_hd720_vid {\n\tqcom,panel-supply-entries = <&dsi_panel_pwr_supply>;\n};",
+        "&dsi_auo_hd720_vid {\n\tqcom,panel-supply-entries = <&dsi_panel_pwr_supply>;\n};",
+        "&dsi_sc_ili9881c_hd720_video{\n\tqcom,panel-supply-entries = <&dsi_panel_pwr_supply>;\n};",
+    ]
+    for a in anchors:
+        if a not in disp.text:
+            fail("display anchor not found: %s" % a.splitlines()[0])
+        disp.text = disp.text.replace(
+            a,
+            a[:-2] + "\tqcom,mdss-dsi-panel-framerate = <90>;\n};",
+            1,
+        )
+    disp.dirty = True
+
+
 def main():
     default_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     parser = argparse.ArgumentParser(description="Snady Kernel msm8953 OC patch")
@@ -182,17 +202,20 @@ def main():
     dts = Source(args.root, DTS)
     gpu = Source(args.root, GPU_DTS)
     clk = Source(args.root, CLK)
+    disp = Source(args.root, DISP_DTS)
 
     patch_cpu(dts)
     patch_corners(dts)
     patch_clock(clk)
     patch_gpu_levels(gpu)
+    patch_display_90hz(disp)
 
     dts.save()
     gpu.save()
     clk.save()
+    disp.save()
 
-    print("snady_oc: CPU 2208 MHz (speed-bin 0) + GPU 700 MHz ready")
+    print("snady_oc: CPU 2208 MHz (speed-bin 0) + GPU 700 MHz + 90 Hz display ready")
 
 
 if __name__ == "__main__":
