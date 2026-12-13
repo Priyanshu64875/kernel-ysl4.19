@@ -110,14 +110,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ls -lh release_assets/
-          TAG="v1.${{ github.run_number }}"
-          TITLE="Snady Kernel ${TAG} (YSL 4.19)"
+          TAG="v1.${{ github.run_number }}-exp"
+          TITLE="Snady Kernel ${TAG} Experimental (YSL 4.19)"
           cat <<'EOF' > release_notes.md
           # Snady Kernel v1 - Redmi Y2 / S2 (`ysl` / `msm8953`)
 
           Linux `4.19.325` · ZyC Clang 12 · Android 13-17 (EROFS + F2FS + eBPF `5.10.256` spoof)
 
-          This is a stable release. Three flashable AnyKernel3 packages are attached:
+          This is an **experimental** release (private draft). Three flashable AnyKernel3 packages are attached:
 
           | Package | Root | CPU / GPU |
           | --- | --- | --- |
@@ -187,7 +187,7 @@ jobs:
              - `OC-NoKSU` for rootless with CPU/GPU overclock.
           3. Reboot. If the OC package is unstable on your bin, re-flash `NonKSU`.
 
-          Stable release. If you hit a problem, please report the package name, your KernelSU manager version and a `dmesg` log.
+          Experimental release. If you hit a problem, please report the package name, your KernelSU manager version and a `dmesg` log.
 
           ---
 
@@ -195,11 +195,13 @@ jobs:
           EOF
           if gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release upload "$TAG" release_assets/*.zip --repo "${GITHUB_REPOSITORY}" --clobber
-            gh release edit "$TAG" --repo "${GITHUB_REPOSITORY}" --title "$TITLE" --notes-file release_notes.md
+            gh release edit "$TAG" --repo "${GITHUB_REPOSITORY}" --draft --prerelease --title "$TITLE" --notes-file release_notes.md
           else
             gh release create "$TAG" release_assets/*.zip \
               --repo "${GITHUB_REPOSITORY}" \
               --target "${GITHUB_SHA}" \
+              --draft \
+              --prerelease \
               --title "$TITLE" \
               --notes-file release_notes.md
           fi
