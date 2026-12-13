@@ -174,21 +174,24 @@ def patch_gpu_levels(gpu):
 
 
 def patch_display_90hz(disp):
-    if "qcom,mdss-dsi-panel-framerate = <90>;" in disp.text:
+    if "qcom,mdss-dsi-min-refresh-rate = <60>;" in disp.text:
         return
     anchors = [
         "&dsi_truly_hd720_vid {\n\tqcom,panel-supply-entries = <&dsi_panel_pwr_supply>;\n};",
         "&dsi_auo_hd720_vid {\n\tqcom,panel-supply-entries = <&dsi_panel_pwr_supply>;\n};",
         "&dsi_sc_ili9881c_hd720_video{\n\tqcom,panel-supply-entries = <&dsi_panel_pwr_supply>;\n};",
     ]
+    dfps_props = (
+        "\tqcom,mdss-dsi-panel-framerate = <90>;\n"
+        "\tqcom,mdss-dsi-pan-enable-dynamic-fps;\n"
+        "\tqcom,mdss-dsi-pan-fps-update = \"dfps_immediate_porch_mode_vfp\";\n"
+        "\tqcom,mdss-dsi-min-refresh-rate = <60>;\n"
+        "\tqcom,mdss-dsi-max-refresh-rate = <90>;\n"
+    )
     for a in anchors:
         if a not in disp.text:
             fail("display anchor not found: %s" % a.splitlines()[0])
-        disp.text = disp.text.replace(
-            a,
-            a[:-2] + "\tqcom,mdss-dsi-panel-framerate = <90>;\n};",
-            1,
-        )
+        disp.text = disp.text.replace(a, a[:-2] + dfps_props + "};", 1)
     disp.dirty = True
 
 
@@ -215,7 +218,7 @@ def main():
     clk.save()
     disp.save()
 
-    print("snady_oc: CPU 2208 MHz (speed-bin 0) + GPU 700 MHz + 90 Hz display ready")
+    print("snady_oc: CPU 2208 MHz (speed-bin 0) + GPU 700 MHz + 60/90 Hz DFPS ready")
 
 
 if __name__ == "__main__":
