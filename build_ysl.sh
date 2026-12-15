@@ -74,7 +74,7 @@ REQUIRED_NET_OPTS=(
     CONFIG_CGROUP_BPF=y
     CONFIG_NET_CLS_BPF=y
     CONFIG_NET_ACT_BPF=y
-    CONFIG_DEFAULT_CUBIC=y
+    CONFIG_DEFAULT_BBR=y
     CONFIG_NET_ACT_GACT=y
     CONFIG_NET_ACT_MIRRED=y
     CONFIG_NET_ACT_SKBEDIT=y
@@ -121,10 +121,10 @@ for opt in "${REQUIRED_BT_OFF_OPTS[@]}"; do
     fi
 done
 
-echo "[+] Verifying FolkPatch / KernelPatch kallsyms options in out/.config"
-for kp_opt in CONFIG_KALLSYMS=y CONFIG_KALLSYMS_ALL=y; do
-    if ! grep -qx "$kp_opt" out/.config; then
-        echo "ERROR: Required FolkPatch option missing after config merge: $kp_opt" >&2
+echo "[+] Verifying KernelSU & kallsyms options in out/.config"
+for ksu_opt in CONFIG_KSU=y CONFIG_KALLSYMS=y CONFIG_KALLSYMS_ALL=y; do
+    if ! grep -qx "$ksu_opt" out/.config; then
+        echo "ERROR: Required KSU/kallsyms option missing after config merge: $ksu_opt" >&2
         exit 1
     fi
 done

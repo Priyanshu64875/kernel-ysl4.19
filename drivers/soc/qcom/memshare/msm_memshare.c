@@ -749,7 +749,7 @@ static void memshare_init_worker(struct work_struct *work)
 	}
 
 	rc = qmi_handle_init(mem_share_svc_handle,
-		sizeof(struct qmi_elem_info),
+		MEM_ALLOC_REQ_MAX_MSG_LEN_V01,
 		&server_ops, qmi_memshare_handlers);
 	if (rc < 0) {
 		dev_err(memsh_child->dev,

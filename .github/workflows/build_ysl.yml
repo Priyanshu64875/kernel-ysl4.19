@@ -1,4 +1,4 @@
-name: Build Snady Kernel v2.0 (4.19 + FolkPatch Ready)
+name: Build Snady Kernel v2.0 (4.19 + KernelSU)
 
 on:
   workflow_dispatch:
@@ -45,6 +45,10 @@ jobs:
           curl -fsSL "$CLANG_URL" -o clang-zyc/zyc-clang.tar.gz
           tar -xf clang-zyc/zyc-clang.tar.gz -C clang-zyc
           rm -f clang-zyc/zyc-clang.tar.gz
+
+      - name: Setup KernelSU (backslashxx/KernelSU v3.3.1-58-g2a8722f4)
+        run: |
+          curl -LSs "https://raw.githubusercontent.com/backslashxx/KernelSU/master/kernel/setup.sh" | bash -s 2a8722f4
 
       - name: Build kernel (${{ matrix.variant }})
         env:
@@ -109,20 +113,20 @@ jobs:
           cat <<'EOF' > release_notes.md
           # Snady Kernel v2.0 - Redmi Y2 / S2 (`ysl` / `msm8953`)
 
-          Linux `4.19.325` · ZyC Clang 12 · Android 13-17 · **FolkPatch / KernelPatch Ready**
+          Linux `4.19.325` · ZyC Clang 12 · Android 13-17 · **KernelSU (`v3.3.1-58-g2a8722f4`)**
 
           | Package | Root | Clocks & Display |
           | --- | --- | --- |
-          | `Snady-Kernel-v2.0-Stock-*.zip` | Patchable with **FolkPatch** (`CONFIG_KALLSYMS_ALL=y`) | Stock clocks & 60 Hz |
-          | `Snady-Kernel-v2.0-OC-*.zip` | Patchable with **FolkPatch** (`CONFIG_KALLSYMS_ALL=y`) | CPU 2.208 GHz, GPU 700 MHz, 30–120 Hz DFPS (90 Hz default) |
+          | `Snady-Kernel-v2.0-Stock-*.zip` | **KernelSU** (`backslashxx/KernelSU` `2a8722f4`, manager `32738`) | Stock clocks & 60 Hz |
+          | `Snady-Kernel-v2.0-OC-*.zip` | **KernelSU** (`backslashxx/KernelSU` `2a8722f4`, manager `32738`) | CPU 2.208 GHz, GPU 700 MHz, 30–120 Hz DFPS (90 Hz default) |
 
           ---
 
           ## What's Changed in v2.0
 
-          ### Root (FolkPatch / KernelPatch Ready)
-          - Removed the in-tree `drivers/kernelsu/` driver (`CONFIG_KSU` disabled).
-          - Enabled `CONFIG_KALLSYMS=y` and `CONFIG_KALLSYMS_ALL=y` in `mi8953.config` so **FolkPatch** ([LyraVoid/FolkPatch](https://github.com/LyraVoid/FolkPatch/releases)) can patch `boot.img` cleanly on Linux `4.19`.
+          ### Root (KernelSU `v3.3.1-58-g2a8722f4`)
+          - Integrated **[backslashxx/KernelSU](https://github.com/backslashxx/KernelSU)** pinned at commit `2a8722f4` (`v3.3.1-58-g2a8722f4`) with `CONFIG_KSU=y` in both `Stock` and `OC` builds.
+          - Use the matching **`KernelSU_v3.3.1-58-g2a8722f4_32738-release.apk`** manager app.
 
           ### Display Refresh Rate & Overclocking (`OC` package only)
           - Enabled `30–120 Hz` Dynamic FPS bounds (`dfps_immediate_porch_mode_vfp`, default `90 Hz`, `min=30`, `max=120`) across `ysl` video-mode panels (`Truly`, `AUO`, `Shenchao ILI9881C`) in `display.dtsi`.
@@ -136,12 +140,20 @@ jobs:
           - Fixed `SPK PA` (bit `7`), `LINEOUT PA` (bit `6` + `PRE_PMD`), `snd_soc_dapm_ignore_suspend` on `ana_cdc` (`LINEOUT`, `Ext Spk`), and missing `msm8953-audio.dtsi` SLIMbus DAI names.
           - Credits: **[@buliwaif3-coder](https://github.com/buliwaif3-coder/ysl-kernel-gpio-audio-fix)** (`patches/YSL_4.19_Kaite_active_branch_candidate.patch`).
 
+          ### Kernel Upgrades & Optimizations
+          - **Timer & Workqueues**: Upgraded kernel tick from `100 Hz` (`10 ms`) to **`300 Hz`** (`3.33 ms`, evenly dividing `30 / 60 / 90 Hz` frames) and enabled **`CONFIG_WQ_POWER_EFFICIENT_DEFAULT=y`** to reduce idle wakeups.
+          - **TCP BBR Default**: Switched default TCP congestion control from `CUBIC` to **`BBR`** (`CONFIG_DEFAULT_BBR=y` + `CONFIG_NET_SCH_FQ=y`) for lower mobile bufferbloat and better LTE throughput.
+          - **ARM64 HW Crypto & Storage CRC**: Enabled `CONFIG_CRYPTO_CRC32_ARM64_CE=y` (F2FS/EXT4 CRC32 hardware acceleration), `CONFIG_CRYPTO_CHACHA20_NEON=y`, and `CONFIG_CRYPTO_POLY1305_NEON=y` (NEON SIMD acceleration for WireGuard/ChaCha20-Poly1305).
+          - **Allocator & Build Cleanup**: Disabled `CONFIG_INIT_ON_ALLOC_DEFAULT_ON` (eliminates per-alloc zeroing overhead on Cortex-A53 while keeping `HARDENED_USERCOPY=y` and runtime `init_on_alloc=1`), disabled unused `CONFIG_BT_DEBUGFS` and heavy DWARF `CONFIG_DEBUG_INFO`.
+          - **Driver Fixes**: Raised `REG_STR_SIZE` from `64` to `128` in `drivers/regulator/core.c` and fixed `msm_memshare` QMI receive buffer sizing (`MEM_ALLOC_REQ_MAX_MSG_LEN_V01`).
+          - **Camera (Front >4 MP & Back)**: Unlocked `540 MHz` VFE0/VFE1 nominal/turbo pixel clocks (`vfe0`/`vfe1`), raised `qcom,cci-clk-src` to `37.5 MHz`, set `24 MHz` MCLK rates across `ysl` EEPROM/sensor nodes, and fixed `cam_vio` (`1.8V` / `105 mA` op-mode) on front `s5k3p8sp` (`camera@2`).
+
           ---
 
-          ## Flashing & Rooting with FolkPatch
+          ## Flashing & Rooting
 
           1. Back up `boot` in TWRP / OrangeFox and flash either `Stock` or `OC` (`v2.0`).
-          2. For root, install the latest **[FolkPatch](https://github.com/LyraVoid/FolkPatch/releases)** app and patch your `boot.img` directly inside FolkPatch.
+          2. Install **`KernelSU_v3.3.1-58-g2a8722f4_32738-release.apk`** to manage root & modules.
 
           Made with sand and patience by Priyanshu (@Priyanshu64875)
           EOF
