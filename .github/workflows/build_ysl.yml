@@ -46,10 +46,10 @@ jobs:
           tar -xf clang-zyc/zyc-clang.tar.gz -C clang-zyc
           rm -f clang-zyc/zyc-clang.tar.gz
 
-      - name: Setup KernelSU (tiann/KernelSU v3.3.1-58-g2a8722f4)
+      - name: Setup KernelSU (rsuntk/KernelSU 078583bef)
         if: endsWith(matrix.variant, '-KSU')
         run: |
-          curl -LSs "https://raw.githubusercontent.com/tiann/KernelSU/2a8722f45dc5558015cc4ae4118a29d0835a7591/kernel/setup.sh" | bash -s 2a8722f45dc5558015cc4ae4118a29d0835a7591
+          curl -LSs "https://raw.githubusercontent.com/rsuntk/KernelSU/078583bef7ff723796f81fa46b073b5f33322fa4/kernel/setup.sh" | bash -s 078583bef7ff723796f81fa46b073b5f33322fa4
 
       - name: Build kernel (${{ matrix.variant }})
         env:
@@ -126,21 +126,21 @@ jobs:
           cat <<'EOF' > release_notes.md
           # Snady Kernel v2.0 - Redmi Y2 / S2 (`ysl` / `msm8953`)
 
-          Linux `4.19.325` · ZyC Clang 12 · Android 13-17 · **KernelSU (`v3.3.1-58-g2a8722f4`)**
+          Linux `4.19.325` · ZyC Clang 12 · Android 13-17 · **KernelSU (`rsuntk/KernelSU` `078583bef`)**
 
           | Package | Root | Clocks & Display |
           | --- | --- | --- |
-          | `Snady-Kernel-v2.0-Stock-KSU-*.zip` | **KernelSU** (`tiann/KernelSU` `2a8722f4`, manager `32738`) | Stock clocks & 60 Hz |
+          | `Snady-Kernel-v2.0-Stock-KSU-*.zip` | **KernelSU** (`rsuntk/KernelSU` `078583bef`, `KSU_VERSION=32733`, manager `32738`) | Stock clocks & 60 Hz |
           | `Snady-Kernel-v2.0-Stock-NoKSU-*.zip` | **Rootless** (FolkPatch ready via `CONFIG_KALLSYMS_ALL=y`) | Stock clocks & 60 Hz |
           | `Snady-Kernel-v2.0-OC-NoKSU-*.zip` | **Rootless** (FolkPatch ready via `CONFIG_KALLSYMS_ALL=y`) | CPU 2.208 GHz, GPU 775 MHz, **75 Hz** display OC (`30–75 Hz` DFPS) |
-          | `Snady-Kernel-v2.0-OC-KSU-*.zip` | **KernelSU** (`tiann/KernelSU` `2a8722f4`, manager `32738`) | CPU 2.208 GHz, GPU 775 MHz, **75 Hz** display OC (`30–75 Hz` DFPS) |
+          | `Snady-Kernel-v2.0-OC-KSU-*.zip` | **KernelSU** (`rsuntk/KernelSU` `078583bef`, `KSU_VERSION=32733`, manager `32738`) | CPU 2.208 GHz, GPU 775 MHz, **75 Hz** display OC (`30–75 Hz` DFPS) |
 
           ---
 
           ## What's Changed in v2.0
 
           ### Root & Variants (KSU + Rootless)
-          - Integrated **[tiann/KernelSU](https://github.com/tiann/KernelSU)** pinned at commit `2a8722f4` (`v3.3.1-58-g2a8722f4`, `CONFIG_KPROBES=y` + `CONFIG_KSU=y`) in `Stock-KSU` and `OC-KSU`.
+          - Integrated **[rsuntk/KernelSU](https://github.com/rsuntk/KernelSU)** pinned at commit `078583bef` (`KSU_VERSION=32733`, `me.weishu.kernelsu`, `CONFIG_KSU=y` + `CONFIG_KSU_TAMPER_SYSCALL_TABLE=y` for Linux 4.19 compatibility) in `Stock-KSU` and `OC-KSU`.
           - Kept **`Stock-NoKSU`** and **`OC-NoKSU`** rootless with `CONFIG_KALLSYMS=y` and `CONFIG_KALLSYMS_ALL=y` for **FolkPatch** ([LyraVoid/FolkPatch](https://github.com/LyraVoid/FolkPatch/releases)) compatibility.
           - For KSU variants, use **`KernelSU_v3.3.1-58-g2a8722f4_32738-release.apk`**.
 

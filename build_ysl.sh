@@ -61,8 +61,8 @@ case "$VARIANT" in
             echo "ERROR: drivers/kernelsu/Kconfig not found for $VARIANT (run KernelSU setup.sh first)" >&2
             exit 1
         fi
-        echo "[+] Enabling KernelSU (CONFIG_KPROBES=y, CONFIG_KSU=y) for $VARIANT"
-        ./scripts/config --file out/.config -e KPROBES -e KSU -d KSU_DEBUG
+        echo "[+] Enabling KernelSU (CONFIG_KSU=y, CONFIG_KSU_TAMPER_SYSCALL_TABLE=y) for $VARIANT"
+        ./scripts/config --file out/.config -e KSU -e KSU_TAMPER_SYSCALL_TABLE -d KSU_DEBUG
         make O=out ARCH=arm64 olddefconfig
         ;;
 esac
@@ -144,7 +144,7 @@ for kp_opt in CONFIG_KALLSYMS=y CONFIG_KALLSYMS_ALL=y; do
 done
 case "$VARIANT" in
     *-KSU)
-        for ksu_opt in CONFIG_KPROBES=y CONFIG_KSU=y; do
+        for ksu_opt in CONFIG_KSU=y CONFIG_KSU_TAMPER_SYSCALL_TABLE=y; do
             if ! grep -qx "$ksu_opt" out/.config; then
                 echo "ERROR: Required KSU option missing after config merge: $ksu_opt" >&2
                 exit 1
