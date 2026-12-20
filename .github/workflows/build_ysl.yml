@@ -137,40 +137,36 @@ jobs:
 
           ---
 
-          ## What's Changed in v2.0
+          ## Full Changelog — Snady Kernel v2.0 (`v1` / `v1.18` → `v2.0`)
 
-          ### Root & Variants (KSU + Rootless)
-          - Integrated **[rsuntk/KernelSU](https://github.com/rsuntk/KernelSU)** pinned at commit `078583bef` (`KSU_VERSION=32733`, `me.weishu.kernelsu`, `CONFIG_KSU=y` + `CONFIG_KSU_TAMPER_SYSCALL_TABLE=y` for Linux 4.19 compatibility) in `Stock-KSU` and `OC-KSU`.
-          - Kept **`Stock-NoKSU`** and **`OC-NoKSU`** rootless with `CONFIG_KALLSYMS=y` and `CONFIG_KALLSYMS_ALL=y` for **FolkPatch** ([LyraVoid/FolkPatch](https://github.com/LyraVoid/FolkPatch/releases)) compatibility.
-          - For KSU variants, use **`KernelSU_v3.3.1-58-g2a8722f4_32738-release.apk`**.
+          ### 1. Root & 4-Variant Matrix (KernelSU + FolkPatch-Ready Rootless)
+          - **KernelSU (`rsuntk/KernelSU` `078583bef`, `KSU_VERSION=32733`)**: Integrated `rsuntk/KernelSU` for Linux `4.19` with `CONFIG_KSU=y` and `CONFIG_KSU_TAMPER_SYSCALL_TABLE=y` (`Stock-KSU` and `OC-KSU`); dropped SuSFS (`SuSFS v1.5.5` / `ksu-next`) for clean compatibility with **`KernelSU_v3.3.1-58-g2a8722f4_32738-release.apk`** (`me.weishu.kernelsu`, UAPI 6 / manager `32738`).
+          - **FolkPatch-Ready Rootless (`Stock-NoKSU` and `OC-NoKSU`)**: Kept rootless builds free of `CONFIG_KSU` while keeping `CONFIG_KALLSYMS=y` and `CONFIG_KALLSYMS_ALL=y` enabled for runtime **FolkPatch** ([LyraVoid/FolkPatch](https://github.com/LyraVoid/FolkPatch/releases)) patching.
 
-          ### Display, CPU & GPU Tuning (Android 17 Smoothness + Efficiency)
-          - Kept the **default `60 Hz` panel refresh rate** across all 4 variants for flicker-free stability and lower display/GPU draw.
-          - **`OC-NoKSU` & `OC-KSU` Efficiency-Tuned OC**: Unlocked `2150.4` & `2208 MHz` on CPU speed-bin 0 (sharing the existing `1065 mV` corner-7 ceiling for zero voltage penalty) alongside matching `860.16` & `883.2 MHz` CCI L2 clocks; tuned GPU Turbo OC to **`725 MHz`** (`gpll3 = 1450 MHz`, Qualcomm `sdm632` Adreno 506 bin right at the LPDDR3-933 bandwidth knee, replacing wasteful `775 MHz`).
-          - **`msm_gpu` Initial Power Level (`ysl`)**: Lowered wake-from-slumber default from Turbo (`pwrlevel@0`) to **`400 MHz` (`SVS+`)** while `adreno_tz` scales up on demand.
+          ### 2. Original Redmi Y2 Cameras (`12+5 MP` Rear & `16 MP` Front)
+          - **Dual-Source OTP Module Matching (`s_vendor_eeprom[]`)**: Ported bounds-checked Xiaomi `ysl-p-oss` / `Alts-Dump` OTP module-ID matching in `techpack/camera-legacy/sensor/eeprom/msm_eeprom.c`, `techpack/camera-legacy/sensor/msm_sensor_driver.c`, and `techpack/camera-legacy/include/soc/qcom/camera2-legacy.h` for `ysl_s5k3p8sp_{ofilm_i,sunny_ii}` (`16 MP` front) and `ysl_s5k5e8_aux_{ofilm_i,sunny_ii}` (`5 MP` rear depth/aux), alongside `/sys/android_camera/sensor` and `/sys/camera_sensorid/sensorid` (`YSL`-guarded).
+          - **Userspace Calibration Fix**: Bypassed early `CFG_EEPROM_INIT` `userspace_probe == 0` return on `ysl` so HAL can still initialize `cal_data` if boot OTP read yielded `num_data == 0`.
+          - **Clean DTS & Pinmux Isolation**: Added `/delete-node/` on `qcom,eeprom@0..2` and `qcom,camera@0..2` in `ysl/camera.dtsi` to eliminate inherited `msm8953-camera-sensor-mtp.dtsi` `qcom,gpio-standby = <2>` (`tlmm 23` / `39`) collisions and spurious `qcom,actuator-src = <&actuator1>` on the 16 MP front sensor; separated `cam_sensor_rear_*` (`gpio40` only, freeing `gpio39` for front `CAM_VDIG2`) and `cam_sensor_front_*` (`gpio131` only, dropping unused `gpio132`) in `ysl/ysl-pinctrl.dtsi`.
+          - **ISP, CCI & Buffer Alignment**: Configured `vfe0`/`vfe1` `465 MHz` nominal / `540 MHz` turbo stepping, `37.5 MHz` CCI clock, `24 MHz` MCLK rates, `cam_vio` (`1.8V` / `105 mA`), and merged `51e7cbe88` (`@dodyirawan85`) linear NV12/NV21 Venus buffer extradata (`max(8 * y_stride, 16K)`) + `>= 2400x2400` padding in `msm_media_info.h`.
 
-          ### Original Redmi Y2 Camera Fixes (`12+5 MP` Rear & `16 MP` Front)
-          - Ported official Xiaomi `ysl-p-oss` / `Alts-Dump` OTP module-ID matching (`s_vendor_eeprom[]`) for `ysl_s5k3p8sp_{ofilm_i,sunny_ii}` (16 MP front) and `ysl_s5k5e8_aux_{ofilm_i,sunny_ii}` (5 MP rear aux) plus `/sys/android_camera/sensor` & `/sys/camera_sensorid/sensorid` with strict bounds checks.
-          - Fixed `CFG_EEPROM_INIT` when `userspace_probe == 0` in `msm_eeprom.c` so calibration initializes reliably even if boot read was deferred.
-          - Deleted colliding inherited `msm8953-camera-sensor-mtp.dtsi` `eeprom@0..2` & `camera@0..2` properties in `ysl/camera.dtsi` (eliminating `qcom,gpio-standby = <2>` conflicts on `tlmm 23`/`39` and spurious `qcom,actuator-src` on the 16 MP front camera) and separated `cam_sensor_rear_*` (`gpio40` only) and `cam_sensor_front_*` (`gpio131` only) in `ysl-pinctrl.dtsi`.
-          - Added `465 MHz` NOM / `540 MHz` Turbo stepping on `vfe0`/`vfe1`, `37.5 MHz` CCI clocks, and linear NV12/NV21 Venus buffer extradata + `>=2400x2400` padding in `msm_media_info.h` (`@dodyirawan85`).
+          ### 3. Battery Capacity (`3080 mAh`), `100%` Charge & Max Safe Fast Charging
+          - **`4.40V` Cell Profile Alignment**: Fixed `qcom,max-voltage-uv` from `<4500000>` (`4.50V`) to `<4400000>` (`4.40V`) across `coslight`, `sunwoda`, and `share` `3000mah` batterydata profiles so `qpnp-smbcharger` stops overriding Vfloat above spec.
+          - **Original `3080 mAh` Capacity Restored**: Removed inherited `qcom,capacity-learning-on` in `ysl/battery.dtsi` and updated `qpnp-fg.c` (`FG_AGING_NONE` + `design_cap_uah > 0`) to reset aged FG SRAM `learned_cc_uah` and report the full `3080 mAh` (`3080000 uAh`) capacity cleanly.
+          - **Full `100%` Charge Fix**: Aligned `ysl/battery.dtsi` and `qpnp-smbcharger.c` with `ysl-p-oss` (`qcom,float-voltage-mv = <4400>`, `qcom,float-voltage-comp = <0x10>`, `/delete-property/ qcom,autoadjust-vfloat`, `qcom,fg-delta-soc = <1>`, `qcom,cold-hot-jeita-hysteresis = <10 20>`, cleared `COLD_SL_CHG_I_COMP | HOT_SL_CHG_I_COMP | COLD_SL_FV_COMP_BIT` in `CHGR_CCMP_CFG`, `USBIN_5V_OV_SEL = 6.3V`, and `hold_soc_while_full` in `COOL` conditions at `>= 95%` full termination) so charging no longer stalls at `95–96%`.
+          - **Max Safe `5V / 2A` (`10W`) Fast Charging**: Kept `smbchg_default_dcp_icl_ma = 2000` with HVDCP disabled (preventing PMI8940 9V dropouts) and upgraded floating/non-enumerated charger fallback (`smbchg_sdp_float_work`) on `ysl` to `2000 mA` (AICL-regulated).
 
-          ### Battery Capacity (`3080 mAh`) & Max Safe Fast Charging
-          - Fixed `qcom,max-voltage-uv` from `4500000` (`4.50V`) to **`4400000` (`4.40V`)** across Coslight, Sunwoda, and Share `3000mah` battery profiles so `smbchg` stops overriding float voltage above spec.
-          - Disabled stale `qcom,capacity-learning-on` in `ysl/battery.dtsi` and restored original **`3080 mAh` (`3080000 uAh`)** design capacity in `qpnp-fg.c` (`FG_AGING_NONE` resets aged SRAM `learned_cc_uah` back to `design_cap_uah`).
-          - Aligned `ysl/battery.dtsi` and `qpnp-smbcharger.c` with Xiaomi `ysl-p-oss` (`qcom,float-voltage-comp = <0x10>`, `/delete-property/ qcom,autoadjust-vfloat`, `qcom,fg-delta-soc = <1>`, clearing `COLD_SL_*`/`HOT_SL_*` JEITA cutback bits in `CHGR_CCMP_CFG`, `USBIN_5V_OV_SEL = 6.3V`, and allowing `hold_soc_while_full` in cool ambient conditions) so batteries charge all the way to **`100%`**.
-          - Kept `5V / 2A` (`10W`) safe DCP fast charging + HVDCP disable (preventing PMI8940 9V dropouts) and upgraded non-enumerated floating charger fallback (`smbchg_sdp_float_work`) to **`2000 mA`** on `ysl`.
+          ### 4. Android 17 CPU / GPU Efficiency Tuning & Default `60 Hz` Display
+          - **Native `60 Hz` Refresh Rate**: Dropped experimental `75/90/120 Hz` panel OC overrides across all 4 variants for flicker-free stability and lower display/GPU draw.
+          - **CPU Speed-Bin 0 (`OC` Variants)**: Unlocked `2150.4` & `2208 MHz` on `qcom,speed0-bin-v0-cl` **alongside matching `860.16` & `883.2 MHz` CCI L2 clocks** (`qcom,speed0-bin-v0-cci`), sharing the existing `1065 mV` corner-7 ceiling for zero voltage penalty and faster race-to-idle.
+          - **GPU Efficiency (`msm8953-gpu.dtsi` / `clock-gcc-8953.c`)**: Tuned `OC` Adreno 506 top clock from `775 MHz` (`1550 MHz` `gpll3`) to **`725 MHz`** (`1450 MHz` `gpll3`, Qualcomm `sdm632` validated Turbo bin right before LPDDR3-933 saturation) to avoid extra heat/throttling; lowered `msm_gpu` `qcom,initial-pwrlevel` on `ysl` from Turbo (`0`) to **`400 MHz` (`SVS+`)** (`<3>` Stock / `<4>` OC) while `msm_adreno_tz` scales up on demand.
 
-          ### External Speaker & Screen-Off Call Audio
-          - Fixed `SPK PA` (bit `7`), `LINEOUT PA` (bit `6` + `PRE_PMD`), `snd_soc_dapm_ignore_suspend` on `ana_cdc` (`LINEOUT`, `Ext Spk`), and missing `msm8953-audio.dtsi` SLIMbus DAI names.
-          - Credits: **[@buliwaif3-coder](https://github.com/buliwaif3-coder/ysl-kernel-gpio-audio-fix)** (`patches/YSL_4.19_Kaite_active_branch_candidate.patch`).
+          ### 5. Audio, Bluetooth, Networking & Upstream `cip137` Fixes
+          - **External Speaker & Screen-Off Call Audio (`@buliwaif3-coder`)**: Fixed `SPK PA` (bit `7`), `LINEOUT PA` (bit `6` + `PRE_PMD`), `snd_soc_dapm_ignore_suspend` on `ana_cdc`, and missing `msm8953-audio.dtsi` SLIMbus DAI names; preserved stock userspace-HCI Bluetooth HFP/SCO layout (`v1.16`+).
+          - **Networking & Performance (`v1` → `v2.0`)**: Enabled full IPv4 / `464XLAT` (`clatd`) SIM netfilter + eBPF stack, **TCP BBR** default congestion control (`CONFIG_DEFAULT_BBR=y` + `FQ`), `CONFIG_HZ_300=y`, `CONFIG_WQ_POWER_EFFICIENT_DEFAULT=y`, `CRYPTO_CRC32_ARM64_CE` / `CHACHA20_NEON` / `POLY1305_NEON`, SquashFS, and disabled heavy `INIT_ON_ALLOC_DEFAULT_ON` / `BT_DEBUGFS` / `DEBUG_INFO`.
+          - **`origin/mi8953/cip137` (`@imren0x`, `@dodyirawan85`) & Core Driver Fixes**: Applied `qcom-spmi-wled.c` WLED4 setup & false OVP blanking fix (`e83e92890`), direct `psci_cpu_suspend_enter` cpuidle (`49a27fee3`), `msm8953.dtsi` RPM-SMD `GIC_SPI 168` IRQ (`3ea574ca7`), `vidc_3x` timeouts (`ec56c802d`), `prima` freezable power-efficient workqueues (`79a92703d`), upstream `kasprintf` regulator `supply_name` fix (`50eedeb9a`), and `msm_memshare` QMI receive buffer sizing (`MEM_ALLOC_REQ_MAX_MSG_LEN_V01`).
 
-          ### Kernel Upgrades & Optimizations
-          - **Timer & Workqueues**: Upgraded kernel tick from `100 Hz` (`10 ms`) to **`300 Hz`** (`3.33 ms`, evenly dividing `30 / 60 / 90 Hz` frames) and enabled **`CONFIG_WQ_POWER_EFFICIENT_DEFAULT=y`** to reduce idle wakeups.
-          - **TCP BBR Default**: Switched default TCP congestion control from `CUBIC` to **`BBR`** (`CONFIG_DEFAULT_BBR=y` + `CONFIG_NET_SCH_FQ=y`) for lower mobile bufferbloat and better LTE throughput.
-          - **ARM64 HW Crypto & Storage CRC**: Enabled `CONFIG_CRYPTO_CRC32_ARM64_CE=y` (F2FS/EXT4 CRC32 hardware acceleration), `CONFIG_CRYPTO_CHACHA20_NEON=y`, and `CONFIG_CRYPTO_POLY1305_NEON=y` (NEON SIMD acceleration for WireGuard/ChaCha20-Poly1305).
-          - **Allocator, Display, & SoC Fixes (`origin/mi8953/cip137` / `@imren0x`, `@dodyirawan85`)**: Disabled `CONFIG_INIT_ON_ALLOC_DEFAULT_ON` and DWARF debug bloat; applied `kasprintf` regulator supply-name fix (upstream), WLED4 setup & false OVP blanking fix, `psci_cpu_suspend_enter` direct cpuidle path, RPM-SMD interrupt `<GIC_SPI 168>`, Prima freezable power-efficient workqueues, and extended `vidc_3x` hardware response/power-collapse timeouts.
-          - **Camera & Media Alignment**: Linear NV12/NV21 Venus buffer extradata padding (`51e7cbe88`), YSL dual-source EEPROM module matching, clean pinmux isolation (`gpio23`/`39`/`40`/`129`/`131`), and `msm_memshare` QMI sizing.
+          ### Credits
+          - Xiaomi `ysl-p-oss` · `Alts-Dump` · `@imren0x` (`mi8953/cip137`) · `@dodyirawan85` · `@buliwaif3-coder` · `rsuntk/KernelSU` · `LyraVoid/FolkPatch`
 
           ---
 
@@ -185,29 +181,29 @@ jobs:
           AUTO_NOTES=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
             -f tag_name="$TAG" \
             -f target_commitish="${GITHUB_SHA}" \
+            -f previous_tag_name="v1.18" \
             --jq .body 2>/dev/null || true)
           if [ -n "$AUTO_NOTES" ]; then
             {
               echo ""
               echo "---"
               echo ""
-              echo "## Commit Changelog"
+              echo "## Commit Changelog (since v1.18)"
               echo ""
               echo "$AUTO_NOTES"
             } >> release_notes.md
           fi
-          if gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-            for old in $(gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" --json assets -q '.assets[].name'); do
-              gh release delete-asset "$TAG" "$old" --repo "${GITHUB_REPOSITORY}" -y || true
-            done
-            gh release upload "$TAG" release_assets/*.zip --repo "${GITHUB_REPOSITORY}" --clobber
-            gh release edit "$TAG" --repo "${GITHUB_REPOSITORY}" --draft --prerelease --title "$TITLE" --notes-file release_notes.md
-          else
-            gh release create "$TAG" release_assets/*.zip \
-              --repo "${GITHUB_REPOSITORY}" \
-              --target "${GITHUB_SHA}" \
-              --draft \
-              --prerelease \
-              --title "$TITLE" \
-              --notes-file release_notes.md
-          fi
+          # Remove any stale v2.0 draft/tag (e.g., Dec 07 target) so the recreated draft
+          # gets a fresh timestamp, targets $GITHUB_SHA, and appears at the top of Releases.
+          gh release delete "$TAG" --repo "${GITHUB_REPOSITORY}" --cleanup-tag -y >/dev/null 2>&1 || true
+          for draft_id in $(gh api "repos/${GITHUB_REPOSITORY}/releases" --jq ".[] | select(.draft == true and (.tag_name == \"$TAG\" or .name == \"$TITLE\")) | .id" 2>/dev/null || true); do
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/${draft_id}" >/dev/null 2>&1 || true
+          done
+          gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" >/dev/null 2>&1 || true
+          gh release create "$TAG" release_assets/*.zip \
+            --repo "${GITHUB_REPOSITORY}" \
+            --target "${GITHUB_SHA}" \
+            --draft \
+            --prerelease \
+            --title "$TITLE" \
+            --notes-file release_notes.md
