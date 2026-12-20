@@ -39,3 +39,45 @@
 		pins = "gpio129";
 	};
 };
+
+/* YSL rear camera only uses gpio40 (reset) + gpio23 (vana); gpio39 is front VDIG2 */
+&cam_sensor_rear_default {
+	mux {
+		pins = "gpio40";
+	};
+
+	config {
+		pins = "gpio40";
+	};
+};
+
+&cam_sensor_rear_sleep {
+	mux {
+		pins = "gpio40";
+	};
+
+	config {
+		pins = "gpio40";
+	};
+};
+
+/* YSL rear aux (s5k5e8) only uses gpio131 (reset); gpio132 is unused */
+&cam_sensor_front_default {
+	mux {
+		pins = "gpio131";
+	};
+
+	config {
+		pins = "gpio131";
+	};
+};
+
+&cam_sensor_front_sleep {
+	mux {
+		pins = "gpio131";
+	};
+
+	config {
+		pins = "gpio131";
+	};
+};

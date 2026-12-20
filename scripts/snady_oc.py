@@ -4,17 +4,20 @@
 # Snady Kernel overclock patch (msm8953 / ysl)
 #
 # Applied by build_ysl.sh only for the "OC-NoKSU" and "OC-KSU" build variants,
-# on a fresh checkout, so Stock variants keep stock clocks and 60 Hz display.
+# on a fresh checkout, so Stock variants keep stock 2016 MHz CPU / 650 MHz GPU.
+# Both Stock and OC variants keep the default 60 Hz display refresh rate.
 #
-#   CPU : add 2150.4 MHz / 2208 MHz to the speed-bin-0 DVFS table.
+#   CPU : add 2150.4 MHz / 2208 MHz (plus matching 860.16 / 883.2 MHz CCI)
+#         to the speed-bin-0 DVFS table.
 #         speed-bin-7 already carries both levels in-tree; bins 0 and 7 are
-#         the two bins with 9 CPR corners (see msm8953-regulator.dtsi), so
-#         only bin 0 gets them added. Bins 2/6 have 7 corners and are left
-#         at 2016 MHz on purpose.
-#   GPU : add a 775 MHz Adreno 506 power level at the top of
-#         qcom,gpu-pwrlevels, the matching gpll3 entry in
-#         ftbl_gfx3d_clk_src[] and the 775 MHz -> gfx corner 7 mapping in
-#         qcom,gfxfreq-corner (the same Turbo corner 650 MHz already uses).
+#         the two bins with 9 CPR corners (see msm8953-regulator.dtsi) sharing
+#         the 1065 mV Turbo ceiling across corners 7..9, so only bin 0 gets them
+#         added. Bins 2/6 have 7 corners and are left at 2016 MHz on purpose.
+#   GPU : add a 725 MHz Adreno 506 power level (gpll3 = 1450 MHz, in-tree
+#         sdm632 Turbo bin, optimal before LPDDR3-933 bandwidth saturation) at
+#         the top of qcom,gpu-pwrlevels, the matching gpll3 entry in
+#         ftbl_gfx3d_clk_src[], and the 725 MHz -> gfx corner 7 mapping in
+#         qcom,gfxfreq-corner (shifting initial/ca-target pwrlevel to stay at 400 MHz).
 #
 # The script is idempotent. Running it twice, or running it over a tree that
 # was already patched, is a no-op. Use --root for a dry-run on a copy of the
@@ -27,22 +30,24 @@ import sys
 DTS = "arch/arm64/boot/dts/vendor/qcom/msm8953.dtsi"
 GPU_DTS = "arch/arm64/boot/dts/vendor/qcom/msm8953-gpu.dtsi"
 CLK = "drivers/clk/msm/clock-gcc-8953.c"
-DISP_DTS = "arch/arm64/boot/dts/vendor/qcom/mi8953/ysl/display.dtsi"
+YSL_DTS = "arch/arm64/boot/dts/vendor/qcom/mi8953/ysl/ysl.dtsi"
 
 CPU_BLOCK = "qcom,speed0-bin-v0-cl"
 CPU_EXTRA = "< 2150400000 8>,\n\t\t\t< 2208000000 9>"
+CCI_BLOCK = "qcom,speed0-bin-v0-cci"
+CCI_EXTRA = "<  860160000 8>,\n\t\t\t<  883200000 9>"
 
 GPU_CORNER_BLOCK = "qcom,gfxfreq-corner"
 
 CLK_TABLE = "ftbl_gfx3d_clk_src[]"
-CLK_LINE = ("\tF_MM( 775000000,    1550000000,               gpll3,"
+CLK_LINE = ("\tF_MM( 725000000,    1450000000,               gpll3,"
             "    1,    0,     0),")
 
 GPU_LEVELS_BLOCK = "qcom,gpu-pwrlevels"
 GPU_LEVEL_NEW = """\t\t\t/* TURBO OC */
 \t\t\tqcom,gpu-pwrlevel@0 {
 \t\t\t\treg = <0>;
-\t\t\t\tqcom,gpu-freq = <775000000>;
+\t\t\t\tqcom,gpu-freq = <725000000>;
 \t\t\t\tqcom,bus-freq = <10>;
 \t\t\t\tqcom,bus-min = <10>;
 \t\t\t\tqcom,bus-max = <10>;
@@ -104,6 +109,20 @@ def patch_cpu(dts):
     dts.dirty = True
 
 
+def patch_cci(dts):
+    begin, end = block(dts.text, CCI_BLOCK, ";")
+    body = dts.text[begin:end]
+    if "860160000" in body:
+        return
+    semi = body.rfind(";")
+    head = body[:semi].rstrip()
+    if not head.endswith(">"):
+        fail("unexpected %s layout" % CCI_BLOCK)
+    dts.text = dts.text[:begin] + head + ",\n\t\t\t" + CCI_EXTRA + ";" \
+        + dts.text[begin + semi + 1:]
+    dts.dirty = True
+
+
 def patch_corners(dts):
     import re
     begin, end = block(dts.text, GPU_CORNER_BLOCK, ";")
@@ -111,13 +130,13 @@ def patch_corners(dts):
     if eol > end:
         end = eol
     body = dts.text[begin:end]
-    if "775000000" in body:
+    if "725000000" in body:
         return
     match = re.search(r"< 650000000\s+7 >;(\s*/\*[^\n]*\*/)", body)
     if not match:
         fail("unexpected %s layout" % GPU_CORNER_BLOCK)
     replacement = ("< 650000000   7 >,  /* Turbo     */\n"
-                   "\t\t\t < 775000000   7 >;  /* Turbo OC  */")
+                   "\t\t\t < 725000000   7 >;  /* Turbo OC  */")
     dts.text = dts.text[:begin] + body[:match.start()] + replacement \
         + body[match.end():] + dts.text[end:]
     dts.dirty = True
@@ -126,7 +145,7 @@ def patch_corners(dts):
 def patch_clock(clk):
     begin, end = block(clk.text, CLK_TABLE)
     body = clk.text[begin:end]
-    if "775000000" in body:
+    if "725000000" in body:
         return
     anchor = body.find("650000000")
     if anchor < 0:
@@ -149,7 +168,7 @@ def patch_gpu_levels(gpu):
         fail("closing brace for %s not found" % GPU_LEVELS_BLOCK)
     end += len("\n\t\t};")
     body = gpu.text[begin:end]
-    if "775000000" in body:
+    if "725000000" in body:
         return
 
     # Shift the existing levels one slot down, keeping name and reg in sync.
@@ -170,29 +189,25 @@ def patch_gpu_levels(gpu):
         + shifted[anchor.start():]
 
     gpu.text = gpu.text[:begin] + shifted + gpu.text[end:]
+    if "qcom,ca-target-pwrlevel = <3>;" in gpu.text:
+        gpu.text = gpu.text.replace(
+            "qcom,ca-target-pwrlevel = <3>;",
+            "qcom,ca-target-pwrlevel = <4>;",
+            1,
+        )
     gpu.dirty = True
 
 
-def patch_display_75hz(disp):
-    if "qcom,mdss-dsi-panel-framerate = <75>;" in disp.text:
+def patch_ysl_gpu_init(ysl):
+    if "qcom,initial-pwrlevel = <4>;" in ysl.text:
         return
-    anchors = [
-        "&dsi_truly_hd720_vid {\n\tqcom,panel-supply-entries = <&dsi_panel_pwr_supply>;\n};",
-        "&dsi_auo_hd720_vid {\n\tqcom,panel-supply-entries = <&dsi_panel_pwr_supply>;\n};",
-        "&dsi_sc_ili9881c_hd720_video{\n\tqcom,panel-supply-entries = <&dsi_panel_pwr_supply>;\n};",
-    ]
-    dfps_props = (
-        "\tqcom,mdss-dsi-panel-framerate = <75>;\n"
-        "\tqcom,mdss-dsi-pan-enable-dynamic-fps;\n"
-        "\tqcom,mdss-dsi-pan-fps-update = \"dfps_immediate_porch_mode_vfp\";\n"
-        "\tqcom,mdss-dsi-min-refresh-rate = <30>;\n"
-        "\tqcom,mdss-dsi-max-refresh-rate = <75>;\n"
-    )
-    for a in anchors:
-        if a not in disp.text:
-            fail("display anchor not found: %s" % a.splitlines()[0])
-        disp.text = disp.text.replace(a, a[:-2] + dfps_props + "};", 1)
-    disp.dirty = True
+    if "qcom,initial-pwrlevel = <3>;" in ysl.text:
+        ysl.text = ysl.text.replace(
+            "qcom,initial-pwrlevel = <3>;",
+            "qcom,initial-pwrlevel = <4>;",
+            1,
+        )
+        ysl.dirty = True
 
 
 def main():
@@ -205,20 +220,21 @@ def main():
     dts = Source(args.root, DTS)
     gpu = Source(args.root, GPU_DTS)
     clk = Source(args.root, CLK)
-    disp = Source(args.root, DISP_DTS)
+    ysl = Source(args.root, YSL_DTS)
 
     patch_cpu(dts)
+    patch_cci(dts)
     patch_corners(dts)
     patch_clock(clk)
     patch_gpu_levels(gpu)
-    patch_display_75hz(disp)
+    patch_ysl_gpu_init(ysl)
 
     dts.save()
     gpu.save()
     clk.save()
-    disp.save()
+    ysl.save()
 
-    print("snady_oc: CPU 2208 MHz (speed-bin 0) + GPU 775 MHz + 75 Hz display OC (30-75 Hz DFPS) ready")
+    print("snady_oc: CPU 2208 MHz + 883.2 MHz CCI (bin 0) + GPU 725 MHz + 60 Hz default ready")
 
 
 if __name__ == "__main__":

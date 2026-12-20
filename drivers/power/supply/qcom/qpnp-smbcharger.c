@@ -4378,18 +4378,23 @@ static void smbchg_sdp_float_work(struct work_struct *work)
 	struct smbchg_chip *chip = container_of(work,
 				struct smbchg_chip,
 				sdp_float_work.work);
+	int icl_ma = FLOAT_CHARGER_ICL_MA;
 
 	mutex_lock(&chip->usb_status_lock);
 	if (!chip->usb_present || chip->sdp_host_seen
 			|| chip->usb_supply_type != POWER_SUPPLY_TYPE_USB)
 		goto unlock;
 
+#if IS_ENABLED(CONFIG_MACH_XIAOMI_YSL)
+	if (xiaomi_msm8953_mach_get() == XIAOMI_MSM8953_MACH_YSL)
+		icl_ma = smbchg_default_dcp_icl_ma;
+#endif
 	pr_smb(PR_STATUS, "SDP never enumerated, treating as %dmA charger\n",
-			FLOAT_CHARGER_ICL_MA);
+			icl_ma);
 	/* Not a host: stop the USB stack and charge it like a DCP */
 	extcon_set_state_sync(chip->extcon, EXTCON_USB, false);
 	smbchg_change_usb_supply_type(chip, POWER_SUPPLY_TYPE_USB_DCP);
-	vote(chip->usb_icl_votable, PSY_ICL_VOTER, true, FLOAT_CHARGER_ICL_MA);
+	vote(chip->usb_icl_votable, PSY_ICL_VOTER, true, icl_ma);
 	power_supply_changed(chip->usb_psy);
 unlock:
 	mutex_unlock(&chip->usb_status_lock);
@@ -6837,6 +6842,11 @@ static inline int get_bpd(const char *name)
 #define INPUT_MISSING_POLLER_EN_BIT	BIT(3)
 #define CHGR_CCMP_CFG			0xFA
 #define JEITA_TEMP_HARD_LIMIT_BIT	BIT(5)
+#define COLD_SL_CHG_I_COMP		BIT(0)
+#define HOT_SL_CHG_I_COMP		BIT(1)
+#define COLD_SL_FV_COMP_BIT		BIT(2)
+#define USBIN_5V_OV_6P3			0x0
+#define USBIN_5V_OV_SEL			0x7
 #define HVDCP_ADAPTER_SEL_MASK		SMB_MASK(5, 4)
 #define HVDCP_ADAPTER_SEL_9V_BIT	BIT(4)
 #define HVDCP_AUTH_ALG_EN_BIT		BIT(6)
@@ -7137,6 +7147,28 @@ static int smbchg_hw_init(struct smbchg_chip *chip)
 			return rc;
 		}
 	}
+
+#if IS_ENABLED(CONFIG_MACH_XIAOMI_YSL)
+	if (xiaomi_msm8953_mach_get() == XIAOMI_MSM8953_MACH_YSL) {
+		/* Disable cool/hot soft-limit Vfloat & current cutback on YSL so cell reaches 4.40V / 100% */
+		rc = smbchg_sec_masked_write(chip,
+			chip->chgr_base + CHGR_CCMP_CFG,
+			COLD_SL_CHG_I_COMP | HOT_SL_CHG_I_COMP |
+			COLD_SL_FV_COMP_BIT, 0);
+		if (rc < 0) {
+			dev_err(chip->dev,
+				"Couldn't clear YSL CHGR_CCMP_CFG bits rc = %d\n",
+				rc);
+			return rc;
+		}
+
+		rc = smbchg_sec_masked_write(chip,
+			chip->usb_chgpth_base + USBIN_CHGR_CFG,
+			USBIN_5V_OV_SEL, USBIN_5V_OV_6P3);
+		if (rc < 0)
+			pr_err("Failed to set YSL 5V OVP threshold rc=%d\n", rc);
+	}
+#endif
 
 	/* make the buck switch faster to prevent some vbus oscillation */
 	rc = smbchg_sec_masked_write(chip,

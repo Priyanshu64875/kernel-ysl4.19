@@ -30,3 +30,8 @@
 #include "audio.dtsi"
 #include "misc.dtsi"
 #include "fingerprint.dtsi"
+
+&msm_gpu {
+	/* Start GPU at 400 MHz (SVS+) instead of Turbo on idle wakeup; adreno_tz scales up smoothly */
+	qcom,initial-pwrlevel = <3>;
+};

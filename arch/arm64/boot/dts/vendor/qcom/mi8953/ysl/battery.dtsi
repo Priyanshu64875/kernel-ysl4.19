@@ -26,7 +26,8 @@
 	qcom,charge-unknown-battery;
 	qcom,override-usb-current;
 	qcom,fastchg-current-comp = <1200>;
-	qcom,autoadjust-vfloat;
+	qcom,float-voltage-comp = <0x10>;
+	/delete-property/ qcom,autoadjust-vfloat;
 	qcom,battery-data = <&mtp_batterydata>;
 	/delete-property/ qcom,external-typec;
 	/delete-property/ qcom,typec-psy-name;
@@ -47,8 +48,11 @@
 	qcom,fg-cutoff-voltage-mv = <3400>;
 	qcom,design-capacity-uah = <3080000>;
 	qcom,hold-soc-while-full;
+	qcom,fg-delta-soc = <1>;
 	qcom,fg-cc-cv-threshold-mv = <4390>;
 	qcom,vbat-estimate-diff-mv = <150>;
+	/delete-property/ qcom,capacity-learning-on;
+	qcom,cold-hot-jeita-hysteresis = <10 20>;
 	qcom,battery-data = <&mtp_batterydata>;
 	qcom,thermal-coefficients = [C8 86 C1 50 D3 37];/*R=10K B25/85 = 3435*/
 	qcom,hot-bat-decidegc = <600>;

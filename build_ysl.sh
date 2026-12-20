@@ -50,7 +50,7 @@ make O=out ARCH=arm64 "$DEFCONFIG" "$FRAGMENT"
 
 case "$VARIANT" in
     OC-NoKSU|OC-KSU)
-        echo "[+] Applying overclock patch (CPU 2208 MHz / GPU 775 MHz / 75 Hz display OC)"
+        echo "[+] Applying overclock patch (CPU 2208 MHz / GPU 725 MHz / 60 Hz default)"
         python3 scripts/snady_oc.py
         ;;
 esac

@@ -4025,8 +4025,18 @@ static void status_change_work(struct work_struct *work)
 	}
 
 	if (chip->status == POWER_SUPPLY_STATUS_FULL) {
+#if IS_ENABLED(CONFIG_MACH_XIAOMI_YSL)
+		if (xiaomi_msm8953_mach_get() == XIAOMI_MSM8953_MACH_YSL ?
+				(capacity >= 95 && chip->hold_soc_while_full &&
+				 (chip->health == POWER_SUPPLY_HEALTH_GOOD ||
+				  chip->health == POWER_SUPPLY_HEALTH_COOL ||
+				  chip->health == POWER_SUPPLY_HEALTH_COOL_XIAOMI)) :
+				(capacity >= 99 && chip->hold_soc_while_full &&
+				 chip->health == POWER_SUPPLY_HEALTH_GOOD)) {
+#else
 		if (capacity >= 99 && chip->hold_soc_while_full
 				&& chip->health == POWER_SUPPLY_HEALTH_GOOD) {
+#endif
 			if (fg_debug_mask & FG_STATUS)
 				pr_info("holding soc at 100\n");
 			chip->charge_full = true;
@@ -4347,6 +4357,14 @@ static int load_battery_aging_data(struct fg_chip *chip)
 	chip->nom_cap_uah = bcap_uah_2b(buffer);
 	chip->actual_cap_uah = chip->nom_cap_uah;
 
+#if IS_ENABLED(CONFIG_MACH_XIAOMI_YSL)
+	if (xiaomi_msm8953_mach_get() == XIAOMI_MSM8953_MACH_YSL &&
+	    chip->batt_aging_mode == FG_AGING_NONE &&
+	    chip->design_cap_uah > 0) {
+		chip->learning_data.learned_cc_uah = chip->design_cap_uah;
+		fg_cap_learning_save_data(chip);
+	} else
+#endif
 	if (chip->learning_data.learned_cc_uah == 0) {
 		chip->learning_data.learned_cc_uah = chip->nom_cap_uah;
 		fg_cap_learning_save_data(chip);
@@ -4642,6 +4660,14 @@ static int fg_power_get_property(struct power_supply *psy,
 		val->intval = chip->nom_cap_uah;
 		break;
 	case POWER_SUPPLY_PROP_CHARGE_FULL:
+#if IS_ENABLED(CONFIG_MACH_XIAOMI_YSL)
+		if (xiaomi_msm8953_mach_get() == XIAOMI_MSM8953_MACH_YSL &&
+		    chip->batt_aging_mode == FG_AGING_NONE &&
+		    chip->design_cap_uah > 0) {
+			val->intval = chip->design_cap_uah;
+			break;
+		}
+#endif
 		val->intval = chip->learning_data.learned_cc_uah;
 		break;
 	case POWER_SUPPLY_PROP_CHARGE_NOW:

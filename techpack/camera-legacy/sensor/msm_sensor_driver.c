@@ -17,6 +17,10 @@
 #include "camera.h"
 #include "msm_cci.h"
 #include "msm_camera_dt_util.h"
+#if IS_ENABLED(CONFIG_MACH_XIAOMI_YSL)
+#include <xiaomi-msm8953/mach.h>
+extern struct vendor_eeprom s_vendor_eeprom[CAMERA_VENDOR_EEPROM_COUNT_MAX];
+#endif
 
 /* Logging macro */
 #undef CDBG
@@ -676,6 +680,291 @@ static void msm_sensor_fill_sensor_info(struct msm_sensor_ctrl_t *s_ctrl,
 	strlcpy(entity_name, s_ctrl->msm_sd.sd.entity.name, MAX_SENSOR_NAME);
 }
 
+#if IS_ENABLED(CONFIG_MACH_XIAOMI_YSL)
+static struct kobject *msm_sensor_device;
+static char module_info[256];
+
+static void msm_sensor_set_module_info(struct msm_sensor_ctrl_t *s_ctrl)
+{
+	switch (s_ctrl->sensordata->sensor_info->position) {
+	case BACK_CAMERA_B:
+		strlcat(module_info, "back:", sizeof(module_info));
+		break;
+	case FRONT_CAMERA_B:
+		strlcat(module_info, "front:", sizeof(module_info));
+		break;
+	case AUX_CAMERA_B:
+		strlcat(module_info, "aux_back:", sizeof(module_info));
+		break;
+	default:
+		strlcat(module_info, "unknown:", sizeof(module_info));
+		break;
+	}
+	strlcat(module_info, s_ctrl->sensordata->sensor_name, sizeof(module_info));
+	strlcat(module_info, "\n", sizeof(module_info));
+}
+
+static ssize_t msm_sensor_module_id_show(struct device *dev,
+		struct device_attribute *attr, char *buf)
+{
+	return scnprintf(buf, PAGE_SIZE, "%s\n", module_info);
+}
+
+static DEVICE_ATTR(sensor, 0444, msm_sensor_module_id_show, NULL);
+
+static int32_t msm_sensor_init_device_name(void)
+{
+	int32_t rc = 0;
+
+	if (msm_sensor_device != NULL)
+		return 0;
+
+	msm_sensor_device = kobject_create_and_add("android_camera", NULL);
+	if (msm_sensor_device == NULL)
+		return -ENOMEM;
+
+	rc = sysfs_create_file(msm_sensor_device, &dev_attr_sensor.attr);
+	if (rc) {
+		kobject_put(msm_sensor_device);
+		msm_sensor_device = NULL;
+	}
+	return rc;
+}
+
+static int msm_sensor_get_sensor_id_ov12a(struct msm_sensor_ctrl_t *s_ctrl,
+					   char *sensor_fusion_id, size_t size)
+{
+	int rc = 0, i = 0;
+	uint16_t sensorid[16] = {0};
+	uint16_t temp = 0;
+	uint32_t start_add = 0x7000;
+	struct msm_camera_i2c_client *sensor_i2c_client =
+		s_ctrl->sensor_i2c_client;
+
+	rc = sensor_i2c_client->i2c_func_tbl->i2c_write(
+		sensor_i2c_client, 0x0100, 0x01, MSM_CAMERA_I2C_BYTE_DATA);
+	if (rc < 0)
+		return rc;
+
+	sensor_i2c_client->i2c_func_tbl->i2c_read(
+		sensor_i2c_client, 0x3d84, &temp, MSM_CAMERA_I2C_WORD_DATA);
+	temp |= 0x40;
+	sensor_i2c_client->i2c_func_tbl->i2c_write(
+		sensor_i2c_client, 0x3d84, temp, MSM_CAMERA_I2C_BYTE_DATA);
+	sensor_i2c_client->i2c_func_tbl->i2c_write(
+		sensor_i2c_client, 0x3d88, 0x70, MSM_CAMERA_I2C_BYTE_DATA);
+	sensor_i2c_client->i2c_func_tbl->i2c_write(
+		sensor_i2c_client, 0x3d89, 0x00, MSM_CAMERA_I2C_BYTE_DATA);
+	sensor_i2c_client->i2c_func_tbl->i2c_write(
+		sensor_i2c_client, 0x3d8a, 0x70, MSM_CAMERA_I2C_BYTE_DATA);
+	sensor_i2c_client->i2c_func_tbl->i2c_write(
+		sensor_i2c_client, 0x3d8b, 0x0f, MSM_CAMERA_I2C_BYTE_DATA);
+	sensor_i2c_client->i2c_func_tbl->i2c_read(
+		sensor_i2c_client, 0x3d81, &temp, MSM_CAMERA_I2C_WORD_DATA);
+	temp |= 0x01;
+	sensor_i2c_client->i2c_func_tbl->i2c_write(
+		sensor_i2c_client, 0x3d81, temp, MSM_CAMERA_I2C_BYTE_DATA);
+
+	mdelay(1);
+	for (i = 0; i < 16; i++) {
+		sensor_i2c_client->i2c_func_tbl->i2c_read(
+			sensor_i2c_client, start_add, &sensorid[i],
+			MSM_CAMERA_I2C_WORD_DATA);
+		start_add += 1;
+	}
+
+	sensor_i2c_client->i2c_func_tbl->i2c_write(
+		sensor_i2c_client, 0x0100, 0x00, MSM_CAMERA_I2C_BYTE_DATA);
+	snprintf(sensor_fusion_id, size,
+		"%d%d%d%d%d%d%d%d%d%d%d%d%d%d%d%d",
+		sensorid[0], sensorid[1], sensorid[2], sensorid[3],
+		sensorid[4], sensorid[5], sensorid[6], sensorid[7],
+		sensorid[8], sensorid[9], sensorid[10], sensorid[11],
+		sensorid[12], sensorid[13], sensorid[14], sensorid[15]);
+	return rc;
+}
+
+static int msm_sensor_get_sensor_id_imx486(struct msm_sensor_ctrl_t *s_ctrl,
+					    char *sensor_fusion_id, size_t size)
+{
+	int rc = 0, i = 0;
+	uint16_t sensorid[11] = {0};
+	uint32_t start_add = 0x0A27;
+	struct msm_camera_i2c_client *sensor_i2c_client =
+		s_ctrl->sensor_i2c_client;
+
+	rc = sensor_i2c_client->i2c_func_tbl->i2c_write(
+		sensor_i2c_client, 0x0100, 0x01, MSM_CAMERA_I2C_WORD_DATA);
+	mdelay(1);
+	if (rc < 0)
+		return rc;
+
+	sensor_i2c_client->i2c_func_tbl->i2c_write(
+		sensor_i2c_client, 0x0A02, 0x0B, MSM_CAMERA_I2C_BYTE_DATA);
+	sensor_i2c_client->i2c_func_tbl->i2c_write(
+		sensor_i2c_client, 0x0A00, 0x01, MSM_CAMERA_I2C_BYTE_DATA);
+	mdelay(20);
+
+	for (i = 0; i < 11; i++) {
+		rc = sensor_i2c_client->i2c_func_tbl->i2c_read(
+			sensor_i2c_client, start_add, &sensorid[i],
+			MSM_CAMERA_I2C_WORD_DATA);
+		start_add += 1;
+	}
+
+	snprintf(sensor_fusion_id, size, "%d%d%d%d%d%d%d%d%d%d%d",
+		sensorid[0], sensorid[1], sensorid[2], sensorid[3],
+		sensorid[4], sensorid[5], sensorid[6], sensorid[7],
+		sensorid[8], sensorid[9], sensorid[10]);
+	return rc;
+}
+
+static int msm_sensor_get_sensor_id_s5k5e8(struct msm_sensor_ctrl_t *s_ctrl,
+					    char *sensor_fusion_id, size_t size)
+{
+	int rc = 0, i = 0;
+	uint16_t sensorid[16] = {0};
+	uint32_t start_add = 0x0a04;
+	struct msm_camera_i2c_client *sensor_i2c_client =
+		s_ctrl->sensor_i2c_client;
+
+	rc = sensor_i2c_client->i2c_func_tbl->i2c_write(
+		sensor_i2c_client, 0x0100, 0x00, MSM_CAMERA_I2C_BYTE_DATA);
+	mdelay(1);
+	if (rc < 0)
+		return rc;
+
+	sensor_i2c_client->i2c_func_tbl->i2c_write(
+		sensor_i2c_client, 0x0a00, 0x04, MSM_CAMERA_I2C_BYTE_DATA);
+	sensor_i2c_client->i2c_func_tbl->i2c_write(
+		sensor_i2c_client, 0x0a02, 0x00, MSM_CAMERA_I2C_BYTE_DATA);
+	sensor_i2c_client->i2c_func_tbl->i2c_write(
+		sensor_i2c_client, 0x0a00, 0x01, MSM_CAMERA_I2C_BYTE_DATA);
+	mdelay(1);
+
+	for (i = 0; i < 16; i++) {
+		sensor_i2c_client->i2c_func_tbl->i2c_read(
+			sensor_i2c_client, start_add, &sensorid[i],
+			MSM_CAMERA_I2C_WORD_DATA);
+		start_add += 1;
+	}
+
+	snprintf(sensor_fusion_id, size,
+		"%d%d%d%d%d%d%d%d%d%d%d%d%d%d%d",
+		sensorid[0], sensorid[1], sensorid[2], sensorid[3],
+		sensorid[4], sensorid[5], sensorid[6], sensorid[7],
+		sensorid[8], sensorid[9], sensorid[10], sensorid[12],
+		sensorid[13], sensorid[14], sensorid[15]);
+	return rc;
+}
+
+static int msm_sensor_get_sensor_id_s5k3p8sp(struct msm_sensor_ctrl_t *s_ctrl,
+					      char *sensor_fusion_id, size_t size)
+{
+	int rc = 0, i = 0;
+	uint16_t sensorid[6] = {0};
+	uint32_t start_add = 0x0A24;
+	struct msm_camera_i2c_client *sensor_i2c_client =
+		s_ctrl->sensor_i2c_client;
+
+	rc = sensor_i2c_client->i2c_func_tbl->i2c_write(
+		sensor_i2c_client, 0x0100, 0x0100, MSM_CAMERA_I2C_WORD_DATA);
+	mdelay(1);
+	if (rc < 0)
+		return rc;
+
+	sensor_i2c_client->i2c_func_tbl->i2c_write(
+		sensor_i2c_client, 0x0A02, 0x0000, MSM_CAMERA_I2C_WORD_DATA);
+	sensor_i2c_client->i2c_func_tbl->i2c_write(
+		sensor_i2c_client, 0x0A00, 0x0100, MSM_CAMERA_I2C_WORD_DATA);
+	mdelay(15);
+
+	for (i = 0; i < 6; i++) {
+		rc = sensor_i2c_client->i2c_func_tbl->i2c_read(
+			sensor_i2c_client, start_add, &sensorid[i],
+			MSM_CAMERA_I2C_WORD_DATA);
+		start_add += 1;
+	}
+
+	snprintf(sensor_fusion_id, size, "%d%d%d%d%d%d",
+		sensorid[0], sensorid[1], sensorid[2],
+		sensorid[3], sensorid[4], sensorid[5]);
+	return rc;
+}
+
+static struct kobject *msm_sensorid_device;
+static char sensor_fusion_id[256];
+
+static void msm_sensor_set_sesnor_id(struct msm_sensor_ctrl_t *s_ctrl)
+{
+	char sensor_fusion_id_tmp[96] = {0};
+	const char *name = s_ctrl->sensordata->sensor_name;
+	int rc = 0;
+
+	if (!strcmp("ysl_imx486_ofilm_india_i", name) ||
+	    !strcmp("ysl_ov12a10_sunny_ii", name)) {
+		strlcat(sensor_fusion_id, "back: ", sizeof(sensor_fusion_id));
+	} else if (!strcmp("ysl_s5k5e8_aux_ofilm_i", name) ||
+		   !strcmp("ysl_s5k5e8_aux_sunny_ii", name)) {
+		strlcat(sensor_fusion_id, "back_aux: ", sizeof(sensor_fusion_id));
+	} else if (!strcmp("s5k5e8", name) ||
+		   !strcmp("ysl_s5k3p8sp_ofilm_i", name) ||
+		   !strcmp("ysl_s5k3p8sp_sunny_ii", name)) {
+		strlcat(sensor_fusion_id, "front: ", sizeof(sensor_fusion_id));
+	}
+
+	if (!strcmp("ysl_imx486_ofilm_india_i", name)) {
+		rc = msm_sensor_get_sensor_id_imx486(s_ctrl,
+			sensor_fusion_id_tmp, sizeof(sensor_fusion_id_tmp));
+	} else if (!strcmp("ysl_s5k5e8_aux_ofilm_i", name) ||
+		   !strcmp("s5k5e8", name) ||
+		   !strcmp("ysl_s5k5e8_aux_sunny_ii", name)) {
+		rc = msm_sensor_get_sensor_id_s5k5e8(s_ctrl,
+			sensor_fusion_id_tmp, sizeof(sensor_fusion_id_tmp));
+	} else if (!strcmp("ysl_s5k3p8sp_ofilm_i", name) ||
+		   !strcmp("ysl_s5k3p8sp_sunny_ii", name)) {
+		rc = msm_sensor_get_sensor_id_s5k3p8sp(s_ctrl,
+			sensor_fusion_id_tmp, sizeof(sensor_fusion_id_tmp));
+	} else if (!strcmp("ysl_ov12a10_sunny_ii", name)) {
+		rc = msm_sensor_get_sensor_id_ov12a(s_ctrl,
+			sensor_fusion_id_tmp, sizeof(sensor_fusion_id_tmp));
+	}
+	if (rc < 0)
+		pr_err("%s:%d read sensor %s fusion id failed\n",
+			__func__, __LINE__, name);
+
+	strlcat(sensor_fusion_id, sensor_fusion_id_tmp, sizeof(sensor_fusion_id));
+	strlcat(sensor_fusion_id, "\n", sizeof(sensor_fusion_id));
+}
+
+static ssize_t msm_sensor_id_show(struct device *dev,
+		struct device_attribute *attr, char *buf)
+{
+	return scnprintf(buf, PAGE_SIZE, "%s", sensor_fusion_id);
+}
+
+static DEVICE_ATTR(sensorid, 0444, msm_sensor_id_show, NULL);
+
+static int32_t msm_sensorid_init_device_name(void)
+{
+	int32_t rc = 0;
+
+	if (msm_sensorid_device != NULL)
+		return 0;
+
+	msm_sensorid_device = kobject_create_and_add("camera_sensorid", NULL);
+	if (msm_sensorid_device == NULL)
+		return -ENOMEM;
+
+	rc = sysfs_create_file(msm_sensorid_device, &dev_attr_sensorid.attr);
+	if (rc) {
+		kobject_put(msm_sensorid_device);
+		msm_sensorid_device = NULL;
+	}
+	return rc;
+}
+#endif
+
 /* static function definition */
 int32_t legacy_msm_sensor_driver_probe(void *setting,
 	struct msm_sensor_info_t *probed_info, char *entity_name)
@@ -773,6 +1062,53 @@ int32_t legacy_msm_sensor_driver_probe(void *setting,
 			goto free_slave_info;
 		}
 	}
+
+#if IS_ENABLED(CONFIG_MACH_XIAOMI_YSL)
+	if (xiaomi_msm8953_mach_get() == XIAOMI_MSM8953_MACH_YSL &&
+	    (!strcmp(slave_info->eeprom_name, "ysl_s5k3p8sp_ofilm_i") ||
+	     !strcmp(slave_info->eeprom_name, "ysl_s5k3p8sp_sunny_ii") ||
+	     !strcmp(slave_info->eeprom_name, "ysl_s5k5e8_aux_ofilm_i") ||
+	     !strcmp(slave_info->eeprom_name, "ysl_s5k5e8_aux_sunny_ii"))) {
+		uint32_t i;
+		bool is_front = !strncmp(slave_info->eeprom_name,
+					 "ysl_s5k3p8sp_", 13);
+		bool sibling_matched = false;
+		bool self_matched = false;
+
+		for (i = 0; i < CAMERA_VENDOR_EEPROM_COUNT_MAX; i++) {
+			const char *ename = s_vendor_eeprom[i].eeprom_name;
+			uint8_t mid = s_vendor_eeprom[i].module_id;
+
+			if (!ename[0] || mid == MID_NULL)
+				continue;
+
+			if (is_front &&
+			    ((!strcmp(ename, "ysl_s5k3p8sp_ofilm_i") && mid == MID_OFILM) ||
+			     (!strcmp(ename, "ysl_s5k3p8sp_sunny_ii") && mid == MID_SUNNY)))
+				sibling_matched = true;
+			else if (!is_front &&
+				 ((!strcmp(ename, "ysl_s5k5e8_aux_ofilm_i") && mid == MID_OFILM) ||
+				  (!strcmp(ename, "ysl_s5k5e8_aux_sunny_ii") && mid == MID_SUNNY)))
+				sibling_matched = true;
+
+			if (!strcmp(slave_info->eeprom_name, ename) &&
+			    ((!strcmp(ename, "ysl_s5k3p8sp_ofilm_i") && mid == MID_OFILM) ||
+			     (!strcmp(ename, "ysl_s5k3p8sp_sunny_ii") && mid == MID_SUNNY) ||
+			     (!strcmp(ename, "ysl_s5k5e8_aux_ofilm_i") && mid == MID_OFILM) ||
+			     (!strcmp(ename, "ysl_s5k5e8_aux_sunny_ii") && mid == MID_SUNNY))) {
+				self_matched = true;
+				break;
+			}
+		}
+
+		if (sibling_matched && !self_matched) {
+			pr_err("%s: YSL module mismatch for %s, skipping\n",
+				__func__, slave_info->eeprom_name);
+			rc = -EFAULT;
+			goto free_slave_info;
+		}
+	}
+#endif
 
 	if (strlen(slave_info->sensor_name) >= MAX_SENSOR_NAME ||
 		strlen(slave_info->eeprom_name) >= MAX_SENSOR_NAME ||
@@ -997,6 +1333,13 @@ CSID_TG:
 		goto camera_power_down;
 	}
 
+#if IS_ENABLED(CONFIG_MACH_XIAOMI_YSL)
+	if (xiaomi_msm8953_mach_get() == XIAOMI_MSM8953_MACH_YSL) {
+		msm_sensorid_init_device_name();
+		msm_sensor_set_sesnor_id(s_ctrl);
+	}
+#endif
+
 	/* Power down */
 	s_ctrl->func_tbl->sensor_power_down(s_ctrl);
 
@@ -1032,6 +1375,12 @@ CSID_TG:
 	 * probed on this slot
 	 */
 	s_ctrl->is_probe_succeed = 1;
+#if IS_ENABLED(CONFIG_MACH_XIAOMI_YSL)
+	if (xiaomi_msm8953_mach_get() == XIAOMI_MSM8953_MACH_YSL) {
+		msm_sensor_init_device_name();
+		msm_sensor_set_module_info(s_ctrl);
+	}
+#endif
 	return rc;
 
 camera_power_down:

@@ -17,6 +17,9 @@
 #include "msm_sd.h"
 #include "msm_cci.h"
 #include "msm_eeprom.h"
+#if IS_ENABLED(CONFIG_MACH_XIAOMI_YSL)
+#include <xiaomi-msm8953/mach.h>
+#endif
 
 #undef CDBG
 #define CDBG(fmt, args...) pr_debug(fmt, ##args)
@@ -24,6 +27,9 @@
 DEFINE_MSM_MUTEX(msm_eeprom_mutex);
 #ifdef CONFIG_COMPAT
 static struct v4l2_file_operations msm_eeprom_v4l2_subdev_fops;
+#endif
+#if IS_ENABLED(CONFIG_MACH_XIAOMI_YSL)
+struct vendor_eeprom s_vendor_eeprom[CAMERA_VENDOR_EEPROM_COUNT_MAX];
 #endif
 
 /**
@@ -665,10 +671,16 @@ static int msm_eeprom_config(struct msm_eeprom_ctrl_t *e_ctrl,
 		break;
 	case CFG_EEPROM_INIT:
 		if (e_ctrl->userspace_probe == 0) {
+#if IS_ENABLED(CONFIG_MACH_XIAOMI_YSL)
+			if (xiaomi_msm8953_mach_get() != XIAOMI_MSM8953_MACH_YSL) {
+#endif
 			pr_err("%s:%d Eeprom already probed at kernel boot",
 				__func__, __LINE__);
 			rc = 0;
 			break;
+#if IS_ENABLED(CONFIG_MACH_XIAOMI_YSL)
+			}
+#endif
 		}
 		if (e_ctrl->cal_data.num_data == 0) {
 			rc = eeprom_init_config(e_ctrl, argp);
@@ -1524,10 +1536,16 @@ static int msm_eeprom_config32(struct msm_eeprom_ctrl_t *e_ctrl,
 		break;
 	case CFG_EEPROM_INIT:
 		if (e_ctrl->userspace_probe == 0) {
+#if IS_ENABLED(CONFIG_MACH_XIAOMI_YSL)
+			if (xiaomi_msm8953_mach_get() != XIAOMI_MSM8953_MACH_YSL) {
+#endif
 			pr_err("%s:%d Eeprom already probed at kernel boot",
 				__func__, __LINE__);
 			rc = 0;
 			break;
+#if IS_ENABLED(CONFIG_MACH_XIAOMI_YSL)
+			}
+#endif
 		}
 		if (e_ctrl->cal_data.num_data == 0) {
 			rc = eeprom_init_config32(e_ctrl, argp);
@@ -1582,6 +1600,100 @@ static long msm_eeprom_subdev_fops_ioctl32(struct file *file, unsigned int cmd,
 	return video_usercopy(file, cmd, arg, msm_eeprom_subdev_do_ioctl32);
 }
 
+#endif
+
+#if IS_ENABLED(CONFIG_MACH_XIAOMI_YSL)
+static uint8_t ysl_s5k3p8sp_get_otp_vendor_module_id(
+	struct msm_eeprom_ctrl_t *e_ctrl, uint8_t expected_mid)
+{
+	const uint8_t mid_flag_offset = 0x00;
+	const uint8_t module_info_offset = 0x01;
+	const uint8_t sensor_info_offset = 0x0c;
+	uint8_t mid = MID_NULL;
+	uint8_t sensorid = 0;
+	uint8_t flag = 0;
+	uint8_t *buffer = e_ctrl->cal_data.mapdata;
+
+	if (!buffer || e_ctrl->cal_data.num_data <= sensor_info_offset)
+		return MID_NULL;
+
+	mid = buffer[module_info_offset];
+	sensorid = buffer[sensor_info_offset];
+	flag = buffer[mid_flag_offset];
+	if (sensorid != SENSOR_S5K3P8SP || mid != expected_mid || flag != 0x01)
+		mid = MID_NULL;
+
+	pr_info("%s mid=0x%x, sensorid=0x%x, flag=0x%x\n",
+		__func__, mid, sensorid, flag);
+	return mid;
+}
+
+static uint8_t ysl_s5k5e8_aux_get_otp_vendor_module_id(
+	struct msm_eeprom_ctrl_t *e_ctrl, uint8_t expected_mid)
+{
+	const uint8_t info_num = 16;
+	const uint8_t awb_num = 8;
+	const uint8_t module_offset = 2;
+	const uint8_t lensid_offset = 9;
+	const uint8_t sensor_offset = 13;
+	const uint8_t group_member_num = 1 + info_num + awb_num + 1;
+	const uint32_t lsc_num = 360;
+	uint32_t flag_offset;
+	uint8_t mid = MID_NULL;
+	uint8_t lensid = 0;
+	uint8_t sensorid = 0;
+	uint8_t flag = 0;
+	uint8_t *buffer = e_ctrl->cal_data.mapdata;
+	int8_t i;
+
+	if (!buffer || e_ctrl->cal_data.num_data <=
+			lsc_num + 2 * group_member_num + sensor_offset)
+		return MID_NULL;
+
+	for (i = 2; i >= 0; --i) {
+		flag_offset = lsc_num + i * group_member_num;
+		flag = buffer[flag_offset];
+		if (flag != 0x55) {
+			mid = MID_NULL;
+			continue;
+		}
+		lensid = buffer[flag_offset + lensid_offset];
+		mid = buffer[flag_offset + module_offset];
+		sensorid = buffer[flag_offset + sensor_offset];
+		pr_info("%s flag=0x%x, mid=0x%x, lensid=0x%x, sensorid=0x%x\n",
+			__func__, flag, mid, lensid, sensorid);
+		break;
+	}
+
+	if (mid != expected_mid || sensorid != SENSOR_S5K5E8)
+		mid = MID_NULL;
+	return mid;
+}
+
+static uint8_t get_otp_vendor_module_id(struct msm_eeprom_ctrl_t *e_ctrl,
+					const char *eeprom_name)
+{
+	uint8_t module_id = MID_NULL;
+
+	if (!eeprom_name)
+		return MID_NULL;
+
+	if (strcmp(eeprom_name, "ysl_s5k3p8sp_sunny_ii") == 0)
+		module_id = ysl_s5k3p8sp_get_otp_vendor_module_id(e_ctrl, MID_SUNNY);
+	else if (strcmp(eeprom_name, "ysl_s5k3p8sp_ofilm_i") == 0)
+		module_id = ysl_s5k3p8sp_get_otp_vendor_module_id(e_ctrl, MID_OFILM);
+	else if (strcmp(eeprom_name, "ysl_s5k5e8_aux_ofilm_i") == 0)
+		module_id = ysl_s5k5e8_aux_get_otp_vendor_module_id(e_ctrl, MID_OFILM);
+	else if (strcmp(eeprom_name, "ysl_s5k5e8_aux_sunny_ii") == 0)
+		module_id = ysl_s5k5e8_aux_get_otp_vendor_module_id(e_ctrl, MID_SUNNY);
+
+	if (module_id >= MID_MAX)
+		module_id = MID_NULL;
+
+	pr_info("%s eeprom_name=%s, module_id=0x%x\n",
+		__func__, eeprom_name, module_id);
+	return module_id;
+}
 #endif
 
 static int msm_eeprom_platform_probe(struct platform_device *pdev)
@@ -1732,6 +1844,19 @@ static int msm_eeprom_platform_probe(struct platform_device *pdev)
 		for (j = 0; j < e_ctrl->cal_data.num_data; j++)
 			CDBG("memory_data[%d] = 0x%X\n", j,
 				e_ctrl->cal_data.mapdata[j]);
+
+#if IS_ENABLED(CONFIG_MACH_XIAOMI_YSL)
+		if (xiaomi_msm8953_mach_get() == XIAOMI_MSM8953_MACH_YSL &&
+		    eb_info->eeprom_name &&
+		    pdev->id >= 0 && pdev->id < CAMERA_VENDOR_EEPROM_COUNT_MAX) {
+			s_vendor_eeprom[pdev->id].module_id =
+				get_otp_vendor_module_id(e_ctrl,
+					eb_info->eeprom_name);
+			strlcpy(s_vendor_eeprom[pdev->id].eeprom_name,
+				eb_info->eeprom_name,
+				sizeof(s_vendor_eeprom[pdev->id].eeprom_name));
+		}
+#endif
 
 		e_ctrl->is_supported |= msm_eeprom_match_crc(&e_ctrl->cal_data);
 

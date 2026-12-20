@@ -1,10 +1,10 @@
 &vfe0 {
-	max-clk-nominal = <540000000>;
+	max-clk-nominal = <465000000>;
 	max-clk-turbo = <540000000>;
 };
 
 &vfe1 {
-	max-clk-nominal = <540000000>;
+	max-clk-nominal = <465000000>;
 	max-clk-turbo = <540000000>;
 };
 
@@ -45,8 +45,12 @@
 };
 
 &cci {
+	/delete-node/ qcom,eeprom@0;
 	/delete-node/ qcom,eeprom@1;
+	/delete-node/ qcom,eeprom@2;
+	/delete-node/ qcom,camera@0;
 	/delete-node/ qcom,camera@1;
+	/delete-node/ qcom,camera@2;
 
 	actuator0: qcom,actuator@0 {
 		cell-index = <0>;
@@ -631,7 +635,7 @@
 		qcom,clock-rates = <24000000 0>;
 	};
 
-	qcom,camera@0 {
+	camera0: qcom,camera@0 {
 		cell-index = <0>;
 		compatible = "qcom,camera";
 		reg = <0x0>;
