@@ -1,4 +1,4 @@
-name: Build Snady Kernel v2.0 (4.19 + KernelSU)
+name: Build Snady Kernel v2.0 (4.19 + KSU / Rootless)
 
 on:
   workflow_dispatch:
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [Stock, OC]
+        variant: [Stock-KSU, Stock-NoKSU, OC-NoKSU, OC-KSU]
 
     steps:
       - name: Checkout repository
@@ -46,9 +46,10 @@ jobs:
           tar -xf clang-zyc/zyc-clang.tar.gz -C clang-zyc
           rm -f clang-zyc/zyc-clang.tar.gz
 
-      - name: Setup KernelSU (backslashxx/KernelSU v3.3.1-58-g2a8722f4)
+      - name: Setup KernelSU (tiann/KernelSU v3.3.1-58-g2a8722f4)
+        if: endsWith(matrix.variant, '-KSU')
         run: |
-          curl -LSs "https://raw.githubusercontent.com/backslashxx/KernelSU/master/kernel/setup.sh" | bash -s 2a8722f4
+          curl -LSs "https://raw.githubusercontent.com/tiann/KernelSU/2a8722f45dc5558015cc4ae4118a29d0835a7591/kernel/setup.sh" | bash -s 2a8722f45dc5558015cc4ae4118a29d0835a7591
 
       - name: Build kernel (${{ matrix.variant }})
         env:
@@ -91,16 +92,28 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download Stock AnyKernel zip
+      - name: Download Stock-KSU AnyKernel zip
         uses: actions/download-artifact@v4
         with:
-          name: anykernel-zip-Stock
+          name: anykernel-zip-Stock-KSU
           path: release_assets
 
-      - name: Download OC AnyKernel zip
+      - name: Download Stock-NoKSU AnyKernel zip
         uses: actions/download-artifact@v4
         with:
-          name: anykernel-zip-OC
+          name: anykernel-zip-Stock-NoKSU
+          path: release_assets
+
+      - name: Download OC-NoKSU AnyKernel zip
+        uses: actions/download-artifact@v4
+        with:
+          name: anykernel-zip-OC-NoKSU
+          path: release_assets
+
+      - name: Download OC-KSU AnyKernel zip
+        uses: actions/download-artifact@v4
+        with:
+          name: anykernel-zip-OC-KSU
           path: release_assets
 
       - name: Publish GitHub release
@@ -117,21 +130,23 @@ jobs:
 
           | Package | Root | Clocks & Display |
           | --- | --- | --- |
-          | `Snady-Kernel-v2.0-Stock-*.zip` | **KernelSU** (`backslashxx/KernelSU` `2a8722f4`, manager `32738`) | Stock clocks & 60 Hz |
-          | `Snady-Kernel-v2.0-OC-*.zip` | **KernelSU** (`backslashxx/KernelSU` `2a8722f4`, manager `32738`) | CPU 2.208 GHz, GPU 700 MHz, 30–120 Hz DFPS (90 Hz default) |
+          | `Snady-Kernel-v2.0-Stock-KSU-*.zip` | **KernelSU** (`tiann/KernelSU` `2a8722f4`, manager `32738`) | Stock clocks & 60 Hz |
+          | `Snady-Kernel-v2.0-Stock-NoKSU-*.zip` | **Rootless** (FolkPatch ready via `CONFIG_KALLSYMS_ALL=y`) | Stock clocks & 60 Hz |
+          | `Snady-Kernel-v2.0-OC-NoKSU-*.zip` | **Rootless** (FolkPatch ready via `CONFIG_KALLSYMS_ALL=y`) | CPU 2.208 GHz, GPU 775 MHz, **75 Hz** display OC (`30–75 Hz` DFPS) |
+          | `Snady-Kernel-v2.0-OC-KSU-*.zip` | **KernelSU** (`tiann/KernelSU` `2a8722f4`, manager `32738`) | CPU 2.208 GHz, GPU 775 MHz, **75 Hz** display OC (`30–75 Hz` DFPS) |
 
           ---
 
           ## What's Changed in v2.0
 
-          ### Root (KernelSU `v3.3.1-58-g2a8722f4`)
-          - Integrated **[backslashxx/KernelSU](https://github.com/backslashxx/KernelSU)** pinned at commit `2a8722f4` (`v3.3.1-58-g2a8722f4`) with `CONFIG_KSU=y` in both `Stock` and `OC` builds.
-          - Use the matching **`KernelSU_v3.3.1-58-g2a8722f4_32738-release.apk`** manager app.
+          ### Root & Variants (KSU + Rootless)
+          - Integrated **[tiann/KernelSU](https://github.com/tiann/KernelSU)** pinned at commit `2a8722f4` (`v3.3.1-58-g2a8722f4`, `CONFIG_KPROBES=y` + `CONFIG_KSU=y`) in `Stock-KSU` and `OC-KSU`.
+          - Kept **`Stock-NoKSU`** and **`OC-NoKSU`** rootless with `CONFIG_KALLSYMS=y` and `CONFIG_KALLSYMS_ALL=y` for **FolkPatch** ([LyraVoid/FolkPatch](https://github.com/LyraVoid/FolkPatch/releases)) compatibility.
+          - For KSU variants, use **`KernelSU_v3.3.1-58-g2a8722f4_32738-release.apk`**.
 
-          ### Display Refresh Rate & Overclocking (`OC` package only)
-          - Enabled `30–120 Hz` Dynamic FPS bounds (`dfps_immediate_porch_mode_vfp`, default `90 Hz`, `min=30`, `max=120`) across `ysl` video-mode panels (`Truly`, `AUO`, `Shenchao ILI9881C`) in `display.dtsi`.
-          - Switch refresh rate anytime via ROM Display settings or ADB: `settings put system peak_refresh_rate 60.0` / `90.0` and `min_refresh_rate 30.0` / `60.0` (check live rate with `cat /sys/class/graphics/fb0/measured_fps`).
-          - CPU `2150.4` / `2208 MHz` (speed-bin 0) and GPU `700 MHz` (`gpll3`) OC kept in `OC` only; `Stock` stays at stock clocks and `60 Hz`.
+          ### Display Refresh Rate & Overclocking (`OC-NoKSU` & `OC-KSU`)
+          - Set **`75 Hz`** display OC (`qcom,mdss-dsi-panel-framerate = <75>`, `30–75 Hz` DFPS bounds) across `ysl` video-mode panels in `display.dtsi`.
+          - CPU `2150.4` / `2208 MHz` (speed-bin 0) and GPU `775 MHz` (`gpll3`) OC enabled on `OC-NoKSU` & `OC-KSU`; `Stock-KSU` & `Stock-NoKSU` stay at stock clocks and `60 Hz`.
 
           ### Battery & Charging
           - Raised `qcom,float-voltage-mv` to `4400` mV, re-enabled `qcom,autoadjust-vfloat`, removed `qcom,float-voltage-comp` (`FV_CMP_CFG` not cleared on `ysl`), and aligned `qcom,fg-cc-cv-threshold-mv` (`4390` mV) and `qcom,fg-iterm-ma` (`400` mA) in `battery.dtsi` so charging completes to `100%` instead of terminating around `95–96%`.
@@ -152,8 +167,9 @@ jobs:
 
           ## Flashing & Rooting
 
-          1. Back up `boot` in TWRP / OrangeFox and flash either `Stock` or `OC` (`v2.0`).
-          2. Install **`KernelSU_v3.3.1-58-g2a8722f4_32738-release.apk`** to manage root & modules.
+          1. Back up `boot` in TWRP / OrangeFox and flash one of the 4 `v2.0` zips:
+             - **`Stock-KSU`** / **`OC-KSU`**: Install **`KernelSU_v3.3.1-58-g2a8722f4_32738-release.apk`**.
+             - **`Stock-NoKSU`** / **`OC-NoKSU`**: Rootless (or patch `boot.img` with **FolkPatch**).
 
           Made with sand and patience by Priyanshu (@Priyanshu64875)
           EOF

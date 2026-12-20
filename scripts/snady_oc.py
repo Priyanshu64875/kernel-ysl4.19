@@ -3,17 +3,17 @@
 #
 # Snady Kernel overclock patch (msm8953 / ysl)
 #
-# Applied by build_ysl.sh only for the "OC-NoKSU" build variant, on a fresh
-# checkout, so every other variant keeps stock clocks.
+# Applied by build_ysl.sh only for the "OC-NoKSU" and "OC-KSU" build variants,
+# on a fresh checkout, so Stock variants keep stock clocks and 60 Hz display.
 #
 #   CPU : add 2150.4 MHz / 2208 MHz to the speed-bin-0 DVFS table.
 #         speed-bin-7 already carries both levels in-tree; bins 0 and 7 are
 #         the two bins with 9 CPR corners (see msm8953-regulator.dtsi), so
 #         only bin 0 gets them added. Bins 2/6 have 7 corners and are left
 #         at 2016 MHz on purpose.
-#   GPU : add a 700 MHz Adreno 506 power level at the top of
+#   GPU : add a 775 MHz Adreno 506 power level at the top of
 #         qcom,gpu-pwrlevels, the matching gpll3 entry in
-#         ftbl_gfx3d_clk_src[] and the 700 MHz -> gfx corner 7 mapping in
+#         ftbl_gfx3d_clk_src[] and the 775 MHz -> gfx corner 7 mapping in
 #         qcom,gfxfreq-corner (the same Turbo corner 650 MHz already uses).
 #
 # The script is idempotent. Running it twice, or running it over a tree that
@@ -35,14 +35,14 @@ CPU_EXTRA = "< 2150400000 8>,\n\t\t\t< 2208000000 9>"
 GPU_CORNER_BLOCK = "qcom,gfxfreq-corner"
 
 CLK_TABLE = "ftbl_gfx3d_clk_src[]"
-CLK_LINE = ("\tF_MM( 700000000,    1400000000,               gpll3,"
+CLK_LINE = ("\tF_MM( 775000000,    1550000000,               gpll3,"
             "    1,    0,     0),")
 
 GPU_LEVELS_BLOCK = "qcom,gpu-pwrlevels"
 GPU_LEVEL_NEW = """\t\t\t/* TURBO OC */
 \t\t\tqcom,gpu-pwrlevel@0 {
 \t\t\t\treg = <0>;
-\t\t\t\tqcom,gpu-freq = <700000000>;
+\t\t\t\tqcom,gpu-freq = <775000000>;
 \t\t\t\tqcom,bus-freq = <10>;
 \t\t\t\tqcom,bus-min = <10>;
 \t\t\t\tqcom,bus-max = <10>;
@@ -111,13 +111,13 @@ def patch_corners(dts):
     if eol > end:
         end = eol
     body = dts.text[begin:end]
-    if "700000000" in body:
+    if "775000000" in body:
         return
     match = re.search(r"< 650000000\s+7 >;(\s*/\*[^\n]*\*/)", body)
     if not match:
         fail("unexpected %s layout" % GPU_CORNER_BLOCK)
     replacement = ("< 650000000   7 >,  /* Turbo     */\n"
-                   "\t\t\t < 700000000   7 >;  /* Turbo OC  */")
+                   "\t\t\t < 775000000   7 >;  /* Turbo OC  */")
     dts.text = dts.text[:begin] + body[:match.start()] + replacement \
         + body[match.end():] + dts.text[end:]
     dts.dirty = True
@@ -126,7 +126,7 @@ def patch_corners(dts):
 def patch_clock(clk):
     begin, end = block(clk.text, CLK_TABLE)
     body = clk.text[begin:end]
-    if "700000000" in body:
+    if "775000000" in body:
         return
     anchor = body.find("650000000")
     if anchor < 0:
@@ -149,7 +149,7 @@ def patch_gpu_levels(gpu):
         fail("closing brace for %s not found" % GPU_LEVELS_BLOCK)
     end += len("\n\t\t};")
     body = gpu.text[begin:end]
-    if "700000000" in body:
+    if "775000000" in body:
         return
 
     # Shift the existing levels one slot down, keeping name and reg in sync.
@@ -173,8 +173,8 @@ def patch_gpu_levels(gpu):
     gpu.dirty = True
 
 
-def patch_display_90hz(disp):
-    if "qcom,mdss-dsi-min-refresh-rate = <30>;" in disp.text:
+def patch_display_75hz(disp):
+    if "qcom,mdss-dsi-panel-framerate = <75>;" in disp.text:
         return
     anchors = [
         "&dsi_truly_hd720_vid {\n\tqcom,panel-supply-entries = <&dsi_panel_pwr_supply>;\n};",
@@ -182,11 +182,11 @@ def patch_display_90hz(disp):
         "&dsi_sc_ili9881c_hd720_video{\n\tqcom,panel-supply-entries = <&dsi_panel_pwr_supply>;\n};",
     ]
     dfps_props = (
-        "\tqcom,mdss-dsi-panel-framerate = <90>;\n"
+        "\tqcom,mdss-dsi-panel-framerate = <75>;\n"
         "\tqcom,mdss-dsi-pan-enable-dynamic-fps;\n"
         "\tqcom,mdss-dsi-pan-fps-update = \"dfps_immediate_porch_mode_vfp\";\n"
         "\tqcom,mdss-dsi-min-refresh-rate = <30>;\n"
-        "\tqcom,mdss-dsi-max-refresh-rate = <120>;\n"
+        "\tqcom,mdss-dsi-max-refresh-rate = <75>;\n"
     )
     for a in anchors:
         if a not in disp.text:
@@ -211,14 +211,14 @@ def main():
     patch_corners(dts)
     patch_clock(clk)
     patch_gpu_levels(gpu)
-    patch_display_90hz(disp)
+    patch_display_75hz(disp)
 
     dts.save()
     gpu.save()
     clk.save()
     disp.save()
 
-    print("snady_oc: CPU 2208 MHz (speed-bin 0) + GPU 700 MHz + 30-120 Hz DFPS (90 Hz boot) ready")
+    print("snady_oc: CPU 2208 MHz (speed-bin 0) + GPU 775 MHz + 75 Hz display OC (30-75 Hz DFPS) ready")
 
 
 if __name__ == "__main__":

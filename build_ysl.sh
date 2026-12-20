@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VARIANT="${1:-Stock}"
+VARIANT="${1:-Stock-KSU}"
 case "$VARIANT" in
-    Stock|OC) ;;
+    Stock-KSU|Stock-NoKSU|OC-NoKSU|OC-KSU) ;;
     *)
-        echo "ERROR: unknown variant '$VARIANT' (use Stock or OC)" >&2
+        echo "ERROR: unknown variant '$VARIANT' (use Stock-KSU, Stock-NoKSU, OC-NoKSU, or OC-KSU)" >&2
         exit 1
         ;;
 esac
@@ -48,10 +48,24 @@ mkdir -p "$OUTDIR"
 
 make O=out ARCH=arm64 "$DEFCONFIG" "$FRAGMENT"
 
-if [ "$VARIANT" = "OC" ]; then
-    echo "[+] Applying overclock patch (CPU 2208 MHz / GPU 700 MHz / 30-120 Hz DFPS)"
-    python3 scripts/snady_oc.py
-fi
+case "$VARIANT" in
+    OC-NoKSU|OC-KSU)
+        echo "[+] Applying overclock patch (CPU 2208 MHz / GPU 775 MHz / 75 Hz display OC)"
+        python3 scripts/snady_oc.py
+        ;;
+esac
+
+case "$VARIANT" in
+    *-KSU)
+        if [ ! -f drivers/kernelsu/Kconfig ]; then
+            echo "ERROR: drivers/kernelsu/Kconfig not found for $VARIANT (run KernelSU setup.sh first)" >&2
+            exit 1
+        fi
+        echo "[+] Enabling KernelSU (CONFIG_KPROBES=y, CONFIG_KSU=y) for $VARIANT"
+        ./scripts/config --file out/.config -e KPROBES -e KSU -d KSU_DEBUG
+        make O=out ARCH=arm64 olddefconfig
+        ;;
+esac
 
 echo "[+] Verifying YSL WLAN, IPv4 / 464XLAT, and eBPF options in out/.config"
 REQUIRED_NET_OPTS=(
@@ -121,13 +135,29 @@ for opt in "${REQUIRED_BT_OFF_OPTS[@]}"; do
     fi
 done
 
-echo "[+] Verifying KernelSU & kallsyms options in out/.config"
-for ksu_opt in CONFIG_KSU=y CONFIG_KALLSYMS=y CONFIG_KALLSYMS_ALL=y; do
-    if ! grep -qx "$ksu_opt" out/.config; then
-        echo "ERROR: Required KSU/kallsyms option missing after config merge: $ksu_opt" >&2
+echo "[+] Verifying variant root & kallsyms options in out/.config"
+for kp_opt in CONFIG_KALLSYMS=y CONFIG_KALLSYMS_ALL=y; do
+    if ! grep -qx "$kp_opt" out/.config; then
+        echo "ERROR: Required kallsyms option missing after config merge: $kp_opt" >&2
         exit 1
     fi
 done
+case "$VARIANT" in
+    *-KSU)
+        for ksu_opt in CONFIG_KPROBES=y CONFIG_KSU=y; do
+            if ! grep -qx "$ksu_opt" out/.config; then
+                echo "ERROR: Required KSU option missing after config merge: $ksu_opt" >&2
+                exit 1
+            fi
+        done
+        ;;
+    *-NoKSU)
+        if grep -qx "CONFIG_KSU=y" out/.config; then
+            echo "ERROR: CONFIG_KSU=y must not be enabled for rootless variant $VARIANT" >&2
+            exit 1
+        fi
+        ;;
+esac
 
 echo "[+] Building Image.gz-dtb with clang..."
 START_TS=$(date +%s)
