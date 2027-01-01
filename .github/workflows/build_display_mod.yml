@@ -11,6 +11,7 @@ on:
 jobs:
   build_display_mod:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - name: Checkout kernel tree (for UAPI headers)
         uses: actions/checkout@v4
@@ -20,16 +21,19 @@ jobs:
       - name: Install host tools and NDK
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq autoconf automake libtool pkg-config uuid-dev zlib1g-dev liblz4-dev zip unzip python3 openjdk-17-jdk-headless
+          echo "[+] Installing host packages..."
+          DEBIAN_FRONTEND=noninteractive timeout 120 sudo apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive timeout 120 sudo apt-get install -y -qq --no-install-recommends autoconf automake libtool pkg-config zip unzip python3 openjdk-17-jdk-headless
 
           NDK_DIR=""
-          if [ -d "${ANDROID_HOME:-}/ndk" ]; then
-            NDK_DIR="$(ls -d "${ANDROID_HOME}/ndk/"* 2>/dev/null | sort -V | tail -n1 || true)"
-          fi
-          if [ -z "$NDK_DIR" ] || [ ! -x "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android33-clang++" ]; then
+          for d in "${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk/"*; do
+            if [ -x "$d/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android33-clang++" ]; then
+              NDK_DIR="$d"
+            fi
+          done
+          if [ -z "$NDK_DIR" ]; then
             echo "[+] Downloading Android NDK r26d..."
-            curl -sL -o /tmp/ndk.zip "https://dl.google.com/android/repository/android-ndk-r26d-linux.zip"
+            curl -fL --connect-timeout 15 --max-time 180 -o /tmp/ndk.zip "https://dl.google.com/android/repository/android-ndk-r26d-linux.zip"
             unzip -q /tmp/ndk.zip -d /tmp/ndk_root
             NDK_DIR="/tmp/ndk_root/android-ndk-r26d"
           fi
