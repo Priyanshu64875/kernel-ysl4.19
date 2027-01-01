@@ -549,8 +549,8 @@ jobs:
           echo "[+] Building static libselinux..."
           git clone --depth 1 -b 3.5 https://github.com/SELinuxProject/selinux.git /tmp/selinux_src
           pushd /tmp/selinux_src/libselinux >/dev/null
-          SELINUX_CFLAGS="-O2 -Iinclude -Isrc -I$SYSROOT/usr/include -DPCRE2_CODE_UNIT_WIDTH=8 -DHAVE_PCRE2_H -DUSE_PCRE2 -D_GNU_SOURCE -DHAVE_STRLCPY -DDISABLE_SETRANS -DNO_MEDIA_BACKEND -DNO_X_BACKEND -DNO_DB_BACKEND -DNO_ANDROID_BACKEND"
-          SELINUX_SRCS=(src/label.c src/label_file.c src/label_support.c src/regex.c src/matchpathcon.c src/canonicalize_context.c src/freecon.c src/stringrep.c src/mapping.c src/callbacks.c src/init.c src/setrans_client.c src/sha1.c src/lsetfilecon.c src/fsetfilecon.c src/setfilecon.c src/getfilecon.c src/lgetfilecon.c src/fgetfilecon.c src/enabled.c src/check_context.c src/procattr.c src/selinux_config.c src/context.c src/load_policy.c src/policyvers.c src/sestatus.c)
+          SELINUX_CFLAGS="-O2 -Iinclude -Isrc -I../libsepol/include -I$SYSROOT/usr/include -DPCRE2_CODE_UNIT_WIDTH=8 -DHAVE_PCRE2_H -DUSE_PCRE2 -D_GNU_SOURCE -DHAVE_STRLCPY -DDISABLE_SETRANS -DNO_MEDIA_BACKEND -DNO_X_BACKEND -DNO_DB_BACKEND -DNO_ANDROID_BACKEND"
+          SELINUX_SRCS=(src/label.c src/label_file.c src/label_support.c src/regex.c src/matchpathcon.c src/canonicalize_context.c src/freecon.c src/stringrep.c src/mapping.c src/callbacks.c src/init.c src/setrans_client.c src/sha1.c src/lsetfilecon.c src/fsetfilecon.c src/setfilecon.c src/getfilecon.c src/lgetfilecon.c src/fgetfilecon.c src/enabled.c src/check_context.c src/procattr.c src/selinux_config.c src/context.c src/policyvers.c src/sestatus.c)
           SELINUX_OBJS=()
           for sf in "${SELINUX_SRCS[@]}"; do
             if [ -f "$sf" ]; then
