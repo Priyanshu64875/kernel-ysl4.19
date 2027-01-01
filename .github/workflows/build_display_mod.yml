@@ -548,27 +548,28 @@ jobs:
 
           echo "[+] Building static libselinux..."
           git clone --depth 1 -b 3.5 https://github.com/SELinuxProject/selinux.git /tmp/selinux_src
-          # Android Bionic does not need glibc stdio_ext; build static libselinux subset needed for selabel_open
           pushd /tmp/selinux_src/libselinux >/dev/null
-          make CC="$CC" AR="$AR" RANLIB="$RANLIB" \
-            PREFIX="$SYSROOT/usr" \
-            DISABLE_SETRANS=y DISABLE_RPM=y USE_PCRE2=y \
-            CFLAGS="-O2 -Iinclude -I$SYSROOT/usr/include -DDISABLE_SETRANS -DUSE_PCRE2 -D_GNU_SOURCE -DNO_MEDIA_BACKEND -DNO_X_BACKEND -DNO_DB_BACKEND -DNO_ANDROID_BACKEND" \
-            src/libselinux.a -j4 || {
-              # Direct minimal static archive of selinux files needed by erofs-utils (--file-contexts)
-              SELINUX_SRCS=(src/label.c src/label_file.c src/label_support.c src/regex.c src/matchpathcon.c src/canonicalize_context.c src/freecon.c src/stringrep.c src/mapping.c src/callbacks.c src/init.c src/setrans_client.c src/sha1.c src/lsetfilecon.c src/fsetfilecon.c src/setfilecon.c src/getfilecon.c src/lgetfilecon.c src/fgetfilecon.c)
-              SELINUX_OBJS=()
-              for sf in "${SELINUX_SRCS[@]}"; do
-                if [ -f "$sf" ]; then
-                  "$CC" -O2 -Iinclude -Isrc -I"$SYSROOT/usr/include" -DUSE_PCRE2 -DHAVE_PCRE2_H -D_GNU_SOURCE -c "$sf" -o "/tmp/erofs_build/$(basename "$sf" .c).o" || true
-                  [ -f "/tmp/erofs_build/$(basename "$sf" .c).o" ] && SELINUX_OBJS+=("/tmp/erofs_build/$(basename "$sf" .c).o")
-                fi
-              done
-              "$AR" rcs "$SYSROOT/usr/lib/libselinux.a" "${SELINUX_OBJS[@]}"
-            }
-          mkdir -p "$SYSROOT/usr/include/selinux"
+          SELINUX_CFLAGS="-O2 -Iinclude -Isrc -I$SYSROOT/usr/include -DPCRE2_CODE_UNIT_WIDTH=8 -DHAVE_PCRE2_H -DUSE_PCRE2 -D_GNU_SOURCE -DHAVE_STRLCPY -DDISABLE_SETRANS -DNO_MEDIA_BACKEND -DNO_X_BACKEND -DNO_DB_BACKEND -DNO_ANDROID_BACKEND"
+          SELINUX_SRCS=(src/label.c src/label_file.c src/label_support.c src/regex.c src/matchpathcon.c src/canonicalize_context.c src/freecon.c src/stringrep.c src/mapping.c src/callbacks.c src/init.c src/setrans_client.c src/sha1.c src/lsetfilecon.c src/fsetfilecon.c src/setfilecon.c src/getfilecon.c src/lgetfilecon.c src/fgetfilecon.c src/enabled.c src/check_context.c src/procattr.c src/selinux_config.c src/context.c src/load_policy.c src/policyvers.c src/sestatus.c)
+          SELINUX_OBJS=()
+          for sf in "${SELINUX_SRCS[@]}"; do
+            if [ -f "$sf" ]; then
+              "$CC" $SELINUX_CFLAGS -c "$sf" -o "/tmp/erofs_build/$(basename "$sf" .c).o"
+              SELINUX_OBJS+=("/tmp/erofs_build/$(basename "$sf" .c).o")
+            fi
+          done
+          "$AR" rcs "$SYSROOT/usr/lib/libselinux.a" "${SELINUX_OBJS[@]}"
+          mkdir -p "$SYSROOT/usr/include/selinux" "$SYSROOT/usr/lib/pkgconfig"
           cp -a include/selinux/*.h "$SYSROOT/usr/include/selinux/"
-          [ -f src/libselinux.a ] && cp src/libselinux.a "$SYSROOT/usr/lib/"
+          cat > "$SYSROOT/usr/lib/pkgconfig/libselinux.pc" << PCEOF
+          prefix=$SYSROOT/usr
+          libdir=$SYSROOT/usr/lib
+          includedir=$SYSROOT/usr/include
+          Name: libselinux
+          Version: 3.5
+          Libs: -L$SYSROOT/usr/lib -lselinux -lpcre2-8
+          Cflags: -I$SYSROOT/usr/include
+          PCEOF
           popd >/dev/null
 
           echo "[+] Building static erofs-utils (mkfs.erofs + fsck.erofs)..."
@@ -577,6 +578,8 @@ jobs:
           ./autogen.sh >/dev/null
           PKG_CONFIG_LIBDIR="$SYSROOT/usr/lib/pkgconfig" \
           PKG_CONFIG_PATH="$SYSROOT/usr/lib/pkgconfig" \
+          libselinux_CFLAGS="-I$SYSROOT/usr/include" \
+          libselinux_LIBS="-L$SYSROOT/usr/lib -lselinux -lpcre2-8" \
           CPPFLAGS="-I$SYSROOT/usr/include" \
           CFLAGS="-O2" \
           LDFLAGS="-static -L$SYSROOT/usr/lib" \
