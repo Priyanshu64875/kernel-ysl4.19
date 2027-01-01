@@ -134,14 +134,14 @@ jobs:
           mkdir -p /tmp/msm_kheaders/include/linux /tmp/msm_kheaders/include/drm /tmp/msm_kheaders/include/media /tmp/msm_kheaders/include/video
           for f in msm_*.h mdss_*.h sync_file.h; do
             cp -f /tmp/kheaders/include/linux/$f /tmp/msm_kheaders/include/linux/ 2>/dev/null || true
-            cp -f include/uapi/linux/$f /tmp/msm_kheaders/include/linux/ 2>/dev/null || true
+            cp -n include/uapi/linux/$f /tmp/msm_kheaders/include/linux/ 2>/dev/null || true
           done
           cp -f /tmp/kheaders/include/video/msm_*.h /tmp/kheaders/include/video/edid.h /tmp/msm_kheaders/include/video/ 2>/dev/null || true
-          cp -f include/uapi/video/msm_*.h include/uapi/video/edid.h /tmp/msm_kheaders/include/video/ 2>/dev/null || true
+          cp -n include/uapi/video/msm_*.h include/uapi/video/edid.h /tmp/msm_kheaders/include/video/ 2>/dev/null || true
           cp -f /tmp/kheaders/include/drm/*.h /tmp/msm_kheaders/include/drm/ 2>/dev/null || true
-          cp -f include/uapi/drm/*.h /tmp/msm_kheaders/include/drm/ 2>/dev/null || true
+          cp -n include/uapi/drm/*.h /tmp/msm_kheaders/include/drm/ 2>/dev/null || true
           cp -f /tmp/kheaders/include/media/msm_*.h /tmp/msm_kheaders/include/media/ 2>/dev/null || true
-          cp -f include/uapi/media/msm_*.h /tmp/msm_kheaders/include/media/ 2>/dev/null || true
+          cp -n include/uapi/media/msm_*.h /tmp/msm_kheaders/include/media/ 2>/dev/null || true
 
           echo "[+] Cloning Mi-Thorium display repo + LineageOS display_intf_headers + AOSP headers..."
           git clone --depth 1 -b mithorium/LA.UM.9.6.4.r1-05000-89xx.QSSI13.0 \
@@ -479,6 +479,7 @@ jobs:
 
           CXXFLAGS=(
             -std=c++17 -fPIC -O2 -fexceptions
+            -D__user=
             -DLOG_TAG=\"SDM\" -DCOMPILE_DRM -DQTI_BSP -DUSE_COLOR_METADATA
             -DDEBUG_CALC_FPS -DVIDEO_MODE_DEFER_RETIRE_FENCE
             -Wno-unused-parameter -Wno-missing-field-initializers -Wno-sign-conversion
