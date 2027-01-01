@@ -575,14 +575,15 @@ jobs:
           git clone --depth 1 -b v1.7.1 https://git.kernel.org/pub/scm/linux/kernel/git/xiang/erofs-utils.git /tmp/erofs_src
           pushd /tmp/erofs_src >/dev/null
           ./autogen.sh >/dev/null
-          PKG_CONFIG=false \
+          PKG_CONFIG_LIBDIR="$SYSROOT/usr/lib/pkgconfig" \
+          PKG_CONFIG_PATH="$SYSROOT/usr/lib/pkgconfig" \
           CPPFLAGS="-I$SYSROOT/usr/include" \
           CFLAGS="-O2" \
           LDFLAGS="-static -L$SYSROOT/usr/lib" \
-          LIBS="-llz4 -lselinux -lpcre2-8 -lz" \
+          LIBS="-llz4 -lselinux -lpcre2-8" \
           ./configure --host=aarch64-linux-android \
             --enable-lz4 --with-lz4-incdir="$SYSROOT/usr/include" --with-lz4-libdir="$SYSROOT/usr/lib" \
-            --with-selinux-incdir="$SYSROOT/usr/include" --with-selinux-libdir="$SYSROOT/usr/lib" \
+            --with-selinux \
             --without-uuid --without-libzstd --without-zlib
           make -j4
           "$STRIP" mkfs/mkfs.erofs fsck/fsck.erofs
