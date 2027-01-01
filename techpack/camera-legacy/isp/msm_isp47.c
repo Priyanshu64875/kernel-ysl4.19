@@ -2448,7 +2448,8 @@ int legacy_msm_vfe47_init_bandwidth_mgr(struct vfe_device *vfe_dev,
 	struct msm_isp_bandwidth_mgr *isp_bandwidth_mgr)
 {
 	if (vfe_dev && vfe_dev->common_data &&
-		vfe_dev->common_data->num_isp > 1) {
+		vfe_dev->common_data->dual_vfe_res &&
+		vfe_dev->common_data->dual_vfe_res->vfe_dev[ISP_VFE1]) {
 		isp_bandwidth_mgr->bus_client =
 			msm_bus_scale_register_client(
 				&msm_isp_dual_vfe_bus_client_pdata);
