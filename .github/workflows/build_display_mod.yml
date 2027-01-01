@@ -2,6 +2,11 @@ name: Build YSL Rootless Refresh Rate & Settings Mod
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - ysl-4.19-ksu-susfs
+    paths:
+      - '.github/workflows/build_display_mod.yml'
 
 jobs:
   build_display_mod:
