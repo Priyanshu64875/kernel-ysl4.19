@@ -397,6 +397,8 @@ static int cam_smmu_iommu_fault_handler(struct iommu_domain *domain,
 	}
 
 	cb_name = (char *)token;
+	pr_err_ratelimited("CAM_SMMU fault: cb=%s iova=0x%lx flags=0x%x\n",
+		cb_name, iova, flags);
 	/* check wether it is in the table */
 	for (idx = 0; idx < iommu_cb_set.cb_num; idx++) {
 		if (!strcmp(iommu_cb_set.cb_info[idx].name, cb_name))

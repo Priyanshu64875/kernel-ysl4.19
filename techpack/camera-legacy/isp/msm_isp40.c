@@ -595,6 +595,10 @@ static void msm_vfe40_read_irq_status_and_clear(struct vfe_device *vfe_dev,
 	if (*irq_status1 & (1 << 0)) {
 		vfe_dev->error_info.camif_status =
 		legacy_msm_camera_io_r(vfe_dev->vfe_base + 0x31C);
+		pr_err_ratelimited("%s: VFE%d CAMIF_ERROR camif_status=0x%x irq0=0x%x irq1=0x%x\n",
+			__func__, vfe_dev->pdev ? vfe_dev->pdev->id : -1,
+			vfe_dev->error_info.camif_status,
+			*irq_status0, *irq_status1);
 		legacy_msm_camera_io_w(0x7, vfe_dev->vfe_base + 0x2F4);
 		legacy_msm_camera_io_w_mb(1, vfe_dev->vfe_base + 0x24);
 		msm_vfe40_config_irq(vfe_dev, 0, (1 << 0), MSM_ISP_IRQ_DISABLE);

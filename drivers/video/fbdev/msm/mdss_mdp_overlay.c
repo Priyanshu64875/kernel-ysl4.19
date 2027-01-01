@@ -2657,6 +2657,21 @@ int mdss_mdp_overlay_kickoff(struct msm_fb_data_type *mfd,
 	 * bit are set within the same vsync period
 	 * regardless of  mdp revision.
 	 */
+	if (ctl->panel_data &&
+	    ctl->panel_data->panel_info.dynamic_fps &&
+	    ctl->panel_data->panel_info.dfps_update ==
+		DFPS_IMMEDIATE_PORCH_UPDATE_MODE_VFP &&
+	    !ctl->panel_data->panel_info.default_fps &&
+	    ctl->panel_data->panel_info.min_fps &&
+	    ctl->panel_data->panel_info.min_fps <
+		mdss_panel_get_framerate(&ctl->panel_data->panel_info)) {
+		struct dynamic_fps_data boot_dfps = {
+			.fps = ctl->panel_data->panel_info.min_fps,
+		};
+
+		mdss_mdp_dfps_update_params(mfd, ctl->panel_data, &boot_dfps);
+	}
+
 	ATRACE_BEGIN("fps_update");
 	ret = mdss_mdp_ctl_update_fps(ctl);
 	ATRACE_END("fps_update");
@@ -3623,10 +3638,41 @@ static ssize_t dynamic_fps_store(struct device *dev,
 } /* dynamic_fps_sysfs_wta_dfps */
 
 
+static ssize_t dfps_modes_show(struct device *dev,
+	struct device_attribute *attr, char *buf)
+{
+	struct mdss_panel_data *pdata;
+	struct fb_info *fbi = dev_get_drvdata(dev);
+	struct msm_fb_data_type *mfd = (struct msm_fb_data_type *)fbi->par;
+	u32 min_fps, max_fps;
+	int len = 0;
+
+	pdata = dev_get_platdata(&mfd->pdev->dev);
+	if (!pdata || !pdata->panel_info.dynamic_fps)
+		return 0;
+
+	min_fps = pdata->panel_info.min_fps;
+	max_fps = pdata->panel_info.max_fps;
+	if (!min_fps || !max_fps || max_fps < min_fps)
+		return snprintf(buf, PAGE_SIZE, "%d\n",
+			mdss_panel_get_framerate(&pdata->panel_info));
+
+	if (min_fps <= 60 && max_fps >= 90)
+		len = snprintf(buf, PAGE_SIZE, "60 75 90\n");
+	else if (min_fps == max_fps)
+		len = snprintf(buf, PAGE_SIZE, "%u\n", min_fps);
+	else
+		len = snprintf(buf, PAGE_SIZE, "%u %u\n", min_fps, max_fps);
+
+	return len;
+}
+
 static DEVICE_ATTR_RW(dynamic_fps);
+static DEVICE_ATTR_RO(dfps_modes);
 
 static struct attribute *dynamic_fps_fs_attrs[] = {
 	&dev_attr_dynamic_fps.attr,
+	&dev_attr_dfps_modes.attr,
 	NULL,
 };
 static struct attribute_group dynamic_fps_fs_attrs_group = {

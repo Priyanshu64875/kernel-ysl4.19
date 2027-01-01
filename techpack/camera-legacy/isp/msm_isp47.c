@@ -157,6 +157,76 @@ static struct msm_bus_scale_pdata msm_isp_bus_client_pdata = {
 	0
 };
 
+static struct msm_bus_vectors msm_isp_dual_vfe_init_vectors[] = {
+	{
+		.src = MSM_BUS_MASTER_VFE,
+		.dst = MSM_BUS_SLAVE_EBI_CH0,
+		.ab  = 0,
+		.ib  = 0,
+	},
+	{
+		.src = MSM_BUS_MASTER_VFE1,
+		.dst = MSM_BUS_SLAVE_EBI_CH0,
+		.ab  = 0,
+		.ib  = 0,
+	},
+};
+
+static struct msm_bus_vectors msm_isp_dual_vfe_ping_vectors[] = {
+	{
+		.src = MSM_BUS_MASTER_VFE,
+		.dst = MSM_BUS_SLAVE_EBI_CH0,
+		.ab  = MSM_ISP_MIN_AB,
+		.ib  = MSM_ISP_MIN_IB,
+	},
+	{
+		.src = MSM_BUS_MASTER_VFE1,
+		.dst = MSM_BUS_SLAVE_EBI_CH0,
+		.ab  = 0,
+		.ib  = 0,
+	},
+};
+
+static struct msm_bus_vectors msm_isp_dual_vfe_pong_vectors[] = {
+	{
+		.src = MSM_BUS_MASTER_VFE,
+		.dst = MSM_BUS_SLAVE_EBI_CH0,
+		.ab  = 0,
+		.ib  = 0,
+	},
+	{
+		.src = MSM_BUS_MASTER_VFE1,
+		.dst = MSM_BUS_SLAVE_EBI_CH0,
+		.ab  = 0,
+		.ib  = 0,
+	},
+};
+
+static struct msm_bus_paths msm_isp_dual_vfe_bus_client_config[] = {
+	{
+		ARRAY_SIZE(msm_isp_dual_vfe_init_vectors),
+		msm_isp_dual_vfe_init_vectors,
+	},
+	{
+		ARRAY_SIZE(msm_isp_dual_vfe_ping_vectors),
+		msm_isp_dual_vfe_ping_vectors,
+	},
+	{
+		ARRAY_SIZE(msm_isp_dual_vfe_pong_vectors),
+		msm_isp_dual_vfe_pong_vectors,
+	},
+};
+
+static struct msm_bus_scale_pdata msm_isp_dual_vfe_bus_client_pdata = {
+	msm_isp_dual_vfe_bus_client_config,
+	NULL,
+	ARRAY_SIZE(msm_isp_dual_vfe_bus_client_config),
+	.name = "msm_camera_isp",
+	0
+};
+
+static bool msm_isp_dual_vfe_bus;
+
 uint32_t legacy_msm_vfe47_ub_reg_offset(struct vfe_device *vfe_dev, int wm_idx)
 {
 	return (VFE47_WM_BASE(wm_idx) + 0x18);
@@ -2371,11 +2441,26 @@ void legacy_msm_vfe47_deinit_bandwidth_mgr(
 	   isp_bandwidth_mgr->bus_client, 0);
 	msm_bus_scale_unregister_client(isp_bandwidth_mgr->bus_client);
 	isp_bandwidth_mgr->bus_client = 0;
+	msm_isp_dual_vfe_bus = false;
 }
 
 int legacy_msm_vfe47_init_bandwidth_mgr(struct vfe_device *vfe_dev,
 	struct msm_isp_bandwidth_mgr *isp_bandwidth_mgr)
 {
+	if (vfe_dev && vfe_dev->common_data &&
+		vfe_dev->common_data->num_isp > 1) {
+		isp_bandwidth_mgr->bus_client =
+			msm_bus_scale_register_client(
+				&msm_isp_dual_vfe_bus_client_pdata);
+		if (isp_bandwidth_mgr->bus_client) {
+			msm_isp_dual_vfe_bus = true;
+			return 0;
+		}
+		pr_warn("%s: dual-VFE bus client register failed, falling back\n",
+			__func__);
+	}
+
+	msm_isp_dual_vfe_bus = false;
 	isp_bandwidth_mgr->bus_client =
 		msm_bus_scale_register_client(&msm_isp_bus_client_pdata);
 	if (!isp_bandwidth_mgr->bus_client) {
@@ -2398,18 +2483,39 @@ int legacy_msm_vfe47_update_bandwidth(
 	else
 		ALT_VECTOR_IDX(isp_bandwidth_mgr->bus_vector_active_idx);
 
-	path = &(msm_isp_bus_client_pdata.usecase[
-			isp_bandwidth_mgr->bus_vector_active_idx]);
-	path->vectors[0].ab = 0;
-	path->vectors[0].ib = 0;
-	for (i = 0; i < MAX_ISP_CLIENT; i++) {
-		if (isp_bandwidth_mgr->client_info[i].active) {
-			path->vectors[0].ab +=
-				isp_bandwidth_mgr->client_info[i].ab;
-			path->vectors[0].ib +=
-				isp_bandwidth_mgr->client_info[i].ib;
-			ab += isp_bandwidth_mgr->client_info[i].ab;
-			ib += isp_bandwidth_mgr->client_info[i].ib;
+	if (msm_isp_dual_vfe_bus) {
+		path = &(msm_isp_dual_vfe_bus_client_pdata.usecase[
+				isp_bandwidth_mgr->bus_vector_active_idx]);
+		path->vectors[0].ab = 0;
+		path->vectors[0].ib = 0;
+		path->vectors[1].ab = 0;
+		path->vectors[1].ib = 0;
+		for (i = 0; i < MAX_ISP_CLIENT; i++) {
+			if (isp_bandwidth_mgr->client_info[i].active) {
+				int vec_idx = (i == ISP_VFE1) ? 1 : 0;
+
+				path->vectors[vec_idx].ab +=
+					isp_bandwidth_mgr->client_info[i].ab;
+				path->vectors[vec_idx].ib +=
+					isp_bandwidth_mgr->client_info[i].ib;
+				ab += isp_bandwidth_mgr->client_info[i].ab;
+				ib += isp_bandwidth_mgr->client_info[i].ib;
+			}
+		}
+	} else {
+		path = &(msm_isp_bus_client_pdata.usecase[
+				isp_bandwidth_mgr->bus_vector_active_idx]);
+		path->vectors[0].ab = 0;
+		path->vectors[0].ib = 0;
+		for (i = 0; i < MAX_ISP_CLIENT; i++) {
+			if (isp_bandwidth_mgr->client_info[i].active) {
+				path->vectors[0].ab +=
+					isp_bandwidth_mgr->client_info[i].ab;
+				path->vectors[0].ib +=
+					isp_bandwidth_mgr->client_info[i].ib;
+				ab += isp_bandwidth_mgr->client_info[i].ab;
+				ib += isp_bandwidth_mgr->client_info[i].ib;
+			}
 		}
 	}
 	msm_bus_scale_client_update_request(isp_bandwidth_mgr->bus_client,

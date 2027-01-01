@@ -2404,6 +2404,9 @@ static void early_wakeup_dfps_update_work(struct work_struct *work)
 		return;
 	}
 
+	if (pinfo->dfps_update == DFPS_IMMEDIATE_PORCH_UPDATE_MODE_VFP)
+		return;
+
 	/*
 	 * Bypass DFPS update when AVR is enabled because
 	 * AVR will take control of the programmable fetch

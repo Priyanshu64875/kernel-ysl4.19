@@ -130,10 +130,10 @@ jobs:
 
           | Package | Root | Clocks & Display |
           | --- | --- | --- |
-          | `Snady-Kernel-v2.0-Stock-KSU-*.zip` | **KernelSU** (`rsuntk/KernelSU` `078583bef`, `KSU_VERSION=32733`, manager `32738`) | Stock clocks (`2.016 GHz` CPU / `650 MHz` GPU) & **60 Hz** default |
-          | `Snady-Kernel-v2.0-Stock-NoKSU-*.zip` | **Rootless** (FolkPatch ready via `CONFIG_KALLSYMS_ALL=y`) | Stock clocks (`2.016 GHz` CPU / `650 MHz` GPU) & **60 Hz** default |
-          | `Snady-Kernel-v2.0-OC-NoKSU-*.zip` | **Rootless** (FolkPatch ready via `CONFIG_KALLSYMS_ALL=y`) | Tuned OC (`2.208 GHz` CPU / `883.2 MHz` CCI, **`725 MHz`** GPU) & **60 Hz** default |
-          | `Snady-Kernel-v2.0-OC-KSU-*.zip` | **KernelSU** (`rsuntk/KernelSU` `078583bef`, `KSU_VERSION=32733`, manager `32738`) | Tuned OC (`2.208 GHz` CPU / `883.2 MHz` CCI, **`725 MHz`** GPU) & **60 Hz** default |
+          | `Snady-Kernel-v2.0-Stock-KSU-*.zip` | **KernelSU** (`rsuntk/KernelSU` `078583bef`, `KSU_VERSION=32733`, manager `32738`) | Stock clocks (`2.016 GHz` CPU / `650 MHz` GPU) & **`60/75/90 Hz` DFPS** (`60 Hz` boot default) |
+          | `Snady-Kernel-v2.0-Stock-NoKSU-*.zip` | **Rootless** (FolkPatch ready via `CONFIG_KALLSYMS_ALL=y`) | Stock clocks (`2.016 GHz` CPU / `650 MHz` GPU) & **`60/75/90 Hz` DFPS** (`60 Hz` boot default) |
+          | `Snady-Kernel-v2.0-OC-NoKSU-*.zip` | **Rootless** (FolkPatch ready via `CONFIG_KALLSYMS_ALL=y`) | Tuned OC (`2.208 GHz` CPU / `883.2 MHz` CCI, **`725 MHz`** GPU) & **`60/75/90 Hz` DFPS** (`60 Hz` boot default) |
+          | `Snady-Kernel-v2.0-OC-KSU-*.zip` | **KernelSU** (`rsuntk/KernelSU` `078583bef`, `KSU_VERSION=32733`, manager `32738`) | Tuned OC (`2.208 GHz` CPU / `883.2 MHz` CCI, **`725 MHz`** GPU) & **`60/75/90 Hz` DFPS** (`60 Hz` boot default) |
 
           ---
 
@@ -147,7 +147,7 @@ jobs:
           - **Dual-Source OTP Module Matching (`s_vendor_eeprom[]`)**: Ported bounds-checked Xiaomi `ysl-p-oss` / `Alts-Dump` OTP module-ID matching in `techpack/camera-legacy/sensor/eeprom/msm_eeprom.c`, `techpack/camera-legacy/sensor/msm_sensor_driver.c`, and `techpack/camera-legacy/include/soc/qcom/camera2-legacy.h` for `ysl_s5k3p8sp_{ofilm_i,sunny_ii}` (`16 MP` front) and `ysl_s5k5e8_aux_{ofilm_i,sunny_ii}` (`5 MP` rear depth/aux), alongside `/sys/android_camera/sensor` and `/sys/camera_sensorid/sensorid` (`YSL`-guarded).
           - **Userspace Calibration Fix**: Bypassed early `CFG_EEPROM_INIT` `userspace_probe == 0` return on `ysl` so HAL can still initialize `cal_data` if boot OTP read yielded `num_data == 0`.
           - **Clean DTS & Pinmux Isolation**: Added `/delete-node/` on `qcom,eeprom@0..2` and `qcom,camera@0..2` in `ysl/camera.dtsi` to eliminate inherited `msm8953-camera-sensor-mtp.dtsi` `qcom,gpio-standby = <2>` (`tlmm 23` / `39`) collisions and spurious `qcom,actuator-src = <&actuator1>` on the 16 MP front sensor; separated `cam_sensor_rear_*` (`gpio40` only, freeing `gpio39` for front `CAM_VDIG2`) and `cam_sensor_front_*` (`gpio131` only, dropping unused `gpio132`) in `ysl/ysl-pinctrl.dtsi`.
-          - **ISP, CCI & Buffer Alignment**: Configured `vfe0`/`vfe1` `465 MHz` nominal / `540 MHz` turbo stepping, `37.5 MHz` CCI clock, `24 MHz` MCLK rates, `cam_vio` (`1.8V` / `105 mA`), and merged `51e7cbe88` (`@dodyirawan85`) linear NV12/NV21 Venus buffer extradata (`max(8 * y_stride, 16K)`) + `>= 2400x2400` padding in `msm_media_info.h`.
+          - **ISP, CCI, Bus & Buffer Alignment**: Configured `vfe0`/`vfe1` `465 MHz` nominal / `540 MHz` turbo stepping, `37.5 MHz` CCI clock, `24 MHz` MCLK rates, fixed `cam_vio` (`1.8V` / `105 mA`) on `eeprom1`/`eeprom5`/`camera@1` (5 MP rear aux probe fix), added `MSM_BUS_MASTER_VFE1` dual-VFE bus voting in `msm_isp47.c` + CAMIF/SMMU fault diagnostics for 16 MP split-ISP capture, and merged `51e7cbe88` (`@dodyirawan85`) linear NV12/NV21 Venus buffer extradata (`max(8 * y_stride, 16K)`) + `>= 2400x2400` padding in `msm_media_info.h`.
 
           ### 3. Battery Capacity (`3080 mAh`), `100%` Charge & Max Safe Fast Charging
           - **`4.40V` Cell Profile Alignment**: Fixed `qcom,max-voltage-uv` from `<4500000>` (`4.50V`) to `<4400000>` (`4.40V`) across `coslight`, `sunwoda`, and `share` `3000mah` batterydata profiles so `qpnp-smbcharger` stops overriding Vfloat above spec.
@@ -155,8 +155,9 @@ jobs:
           - **Full `100%` Charge Fix**: Aligned `ysl/battery.dtsi` and `qpnp-smbcharger.c` with `ysl-p-oss` (`qcom,float-voltage-mv = <4400>`, `qcom,float-voltage-comp = <0x10>`, `/delete-property/ qcom,autoadjust-vfloat`, `qcom,fg-delta-soc = <1>`, `qcom,cold-hot-jeita-hysteresis = <10 20>`, cleared `COLD_SL_CHG_I_COMP | HOT_SL_CHG_I_COMP | COLD_SL_FV_COMP_BIT` in `CHGR_CCMP_CFG`, `USBIN_5V_OV_SEL = 6.3V`, and `hold_soc_while_full` in `COOL` conditions at `>= 95%` full termination) so charging no longer stalls at `95–96%`.
           - **Max Safe `5V / 2A` (`10W`) Fast Charging**: Kept `smbchg_default_dcp_icl_ma = 2000` with HVDCP disabled (preventing PMI8940 9V dropouts) and upgraded floating/non-enumerated charger fallback (`smbchg_sdp_float_work`) on `ysl` to `2000 mA` (AICL-regulated).
 
-          ### 4. Android 17 CPU / GPU Efficiency Tuning & Default `60 Hz` Display
-          - **Native `60 Hz` Refresh Rate**: Dropped experimental `75/90/120 Hz` panel OC overrides across all 4 variants for flicker-free stability and lower display/GPU draw.
+          ### 4. Android 17 CPU / GPU Efficiency Tuning & `60/75/90 Hz` DFPS Display
+          - **Dynamic Refresh Rate (`60 / 75 / 90 Hz` across all 4 variants)**: Enabled VFP Dynamic FPS (`60-90 Hz`) across Truly, AUO, and Shenchao `ili9881c` panels with a **60 Hz boot default** (`mdss_mdp_overlay.c`), prevented `early_wakeup_dfps_update_work` touch wakeups from resetting user-selected refresh rates (`mdss_mdp_intf_video.c`), and exposed `/sys/class/graphics/fb0/dfps_modes` for ROM Display Settings integration.
+          - **DMA-BUF Sysfs Stats**: Enabled `CONFIG_DMABUF_SYSFS_STATS=y` (`/sys/kernel/dmabuf/buffers`) for Android 17 `system_server` accounting.
           - **CPU Speed-Bin 0 (`OC` Variants)**: Unlocked `2150.4` & `2208 MHz` on `qcom,speed0-bin-v0-cl` **alongside matching `860.16` & `883.2 MHz` CCI L2 clocks** (`qcom,speed0-bin-v0-cci`), sharing the existing `1065 mV` corner-7 ceiling for zero voltage penalty and faster race-to-idle.
           - **GPU Efficiency (`msm8953-gpu.dtsi` / `clock-gcc-8953.c`)**: Tuned `OC` Adreno 506 top clock from `775 MHz` (`1550 MHz` `gpll3`) to **`725 MHz`** (`1450 MHz` `gpll3`, Qualcomm `sdm632` validated Turbo bin right before LPDDR3-933 saturation) to avoid extra heat/throttling; lowered `msm_gpu` `qcom,initial-pwrlevel` on `ysl` from Turbo (`0`) to **`400 MHz` (`SVS+`)** (`<3>` Stock / `<4>` OC) while `msm_adreno_tz` scales up on demand.
 
