@@ -132,7 +132,7 @@ jobs:
           echo "[+] Installing MSM/DRM kernel UAPI headers (isolated from Bionic asm headers)..."
           make headers_install ARCH=arm64 INSTALL_HDR_PATH=/tmp/kheaders >/dev/null
           mkdir -p /tmp/msm_kheaders/include/linux /tmp/msm_kheaders/include/drm /tmp/msm_kheaders/include/media /tmp/msm_kheaders/include/video
-          for f in msm_*.h mdss_*.h sync_file.h; do
+          for f in msm_*.h mdss_*.h sync_file.h videodev2.h v4l2-*.h; do
             cp -f /tmp/kheaders/include/linux/$f /tmp/msm_kheaders/include/linux/ 2>/dev/null || true
             cp -n include/uapi/linux/$f /tmp/msm_kheaders/include/linux/ 2>/dev/null || true
           done
