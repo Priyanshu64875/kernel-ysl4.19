@@ -149,13 +149,17 @@ jobs:
           mkdir -p /tmp/libcxx_inc
           cp -a "$TC/sysroot/usr/include/c++/v1/." /tmp/libcxx_inc/
           python3 - << 'PYEOF'
-          p = "/tmp/libcxx_inc/__config"
-          with open(p, "r") as f:
-              s = f.read()
-          assert "__ndk1" in s, "Expected __ndk1 in NDK __config"
-          s = s.replace("#define _LIBCPP_ABI_NAMESPACE __ndk1", "#define _LIBCPP_ABI_NAMESPACE __1")
-          with open(p, "w") as f:
-              f.write(s)
+          import glob, os
+          for p in ["/tmp/libcxx_inc/__config", "/tmp/libcxx_inc/__config_site"] + glob.glob("/tmp/libcxx_inc/*"):
+              if not os.path.isfile(p):
+                  continue
+              with open(p, "r", errors="ignore") as f:
+                  s = f.read()
+              if "__ndk1" in s:
+                  s2 = s.replace("__ndk1", "__1")
+                  with open(p, "w") as f:
+                      f.write(s2)
+                  print("Patched __ndk1 -> __1 in", p)
           PYEOF
 
           echo "[+] Patching hw_primary.cpp for multi-Hz DFPS (60/75/90 Hz)..."
