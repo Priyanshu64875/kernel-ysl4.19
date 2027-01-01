@@ -144,6 +144,9 @@ jobs:
             https://android.googlesource.com/platform/system/core /tmp/syscore_src
           git clone --depth 1 -b android-13.0.0_r74 \
             https://android.googlesource.com/platform/system/logging /tmp/logging_src
+          git clone --depth 1 -b android-13.0.0_r74 --filter=blob:none --sparse \
+            https://android.googlesource.com/platform/frameworks/native /tmp/native_src
+          git -C /tmp/native_src sparse-checkout set libs/arect/include libs/nativebase/include libs/nativewindow/include include/android
 
           echo "[+] Copying NDK libc++ headers with std::__1 ABI namespace..."
           mkdir -p /tmp/libcxx_inc
@@ -168,9 +171,27 @@ jobs:
           with open(p, "r") as f:
               src = f.read()
 
-          # Add helper after includes
+          def replace_func(text, sig, replacement):
+              idx = text.find(sig)
+              assert idx != -1, f"Signature not found: {sig}"
+              brace = text.find("{", idx)
+              assert brace != -1
+              depth = 0
+              i = brace
+              while i < len(text):
+                  if text[i] == "{":
+                      depth += 1
+                  elif text[i] == "}":
+                      depth -= 1
+                      if depth == 0:
+                          return text[:idx] + replacement + text[i + 1:]
+                  i += 1
+              raise AssertionError(f"Unmatched braces for {sig}")
+
           anchor = '#define __CLASS__ "HWPrimary"'
-          helper = '''#define __CLASS__ "HWPrimary"
+          helper = r'''#include <algorithm>
+          #include <utility>
+          #define __CLASS__ "HWPrimary"
 
           static bool ReadSysfsToString(const std::string &path, std::string *out) {
             out->clear();
@@ -184,7 +205,7 @@ jobs:
             if (n <= 0) {
               return false;
             }
-            buf[n] = '\\0';
+            buf[n] = '\0';
             out->assign(buf, static_cast<size_t>(n));
             return true;
           }
@@ -212,7 +233,7 @@ jobs:
             uint32_t min_fps = 0, max_fps = 0;
             size_t pos = 0;
             while (pos < info.size()) {
-              size_t nl = info.find('\\n', pos);
+              size_t nl = info.find('\n', pos);
               std::string line = (nl == std::string::npos) ? info.substr(pos) : info.substr(pos, nl - pos);
               pos = (nl == std::string::npos) ? info.size() : nl + 1;
               if (line.compare(0, 12, "dynamic_fps=") == 0) dyn = atoi(line.c_str() + 12);
@@ -235,36 +256,7 @@ jobs:
           assert anchor in src
           src = src.replace(anchor, helper, 1)
 
-          old_get_cur = '''bool HWPrimary::GetCurrentModeFromSysfs(size_t *curr_x_pixels, size_t *curr_y_pixels) {
-            bool ret = false;
-            string mode_path = fb_path_ + string("0/mode");
-
-            Sys::fstream fs(mode_path, fstream::in);
-            if (!fs.is_open()) {
-              return false;
-            }
-
-            string line;
-            if (Sys::getline_(fs, line)) {
-              // String is of form "U:1600x2560p-0". Documentation/fb/modedb.txt in
-              // kernel has more info on the format.
-              size_t xpos = line.find(':');
-              size_t ypos = line.find('x');
-
-              if (xpos == string::npos || ypos == string::npos) {
-                DLOGI("Resolution switch not supported");
-              } else {
-                *curr_x_pixels = static_cast<size_t>(atoi(line.c_str() + xpos + 1));
-                *curr_y_pixels = static_cast<size_t>(atoi(line.c_str() + ypos + 1));
-                DLOGI("Current Config: %u x %u", *curr_x_pixels, *curr_y_pixels);
-                ret = true;
-              }
-            }
-
-            return ret;
-          }'''
-
-          new_get_cur = '''bool HWPrimary::GetCurrentModeFromSysfs(size_t *curr_x_pixels, size_t *curr_y_pixels) {
+          new_get_cur = r'''bool HWPrimary::GetCurrentModeFromSysfs(size_t *curr_x_pixels, size_t *curr_y_pixels) {
             string mode_path = fb_path_ + string("0/mode");
             string line;
             if (!ReadSysfsToString(mode_path, &line)) {
@@ -281,50 +273,9 @@ jobs:
             DLOGI("Current Config: %zu x %zu", *curr_x_pixels, *curr_y_pixels);
             return true;
           }'''
-          assert old_get_cur in src, "old_get_cur not found"
-          src = src.replace(old_get_cur, new_get_cur, 1)
+          src = replace_func(src, "bool HWPrimary::GetCurrentModeFromSysfs(", new_get_cur)
 
-          old_init_cfgs = '''void HWPrimary::InitializeConfigs() {
-            size_t curr_x_pixels = 0;
-            size_t curr_y_pixels = 0;
-
-            if (!GetCurrentModeFromSysfs(&curr_x_pixels, &curr_y_pixels)) {
-              return;
-            }
-
-            string modes_path = string(fb_path_) + string("0/modes");
-            Sys::fstream fs(modes_path, fstream::in);
-            if (!fs.is_open()) {
-              DLOGI("Unable to process modes");
-              return;
-            }
-
-            string line;
-            while (Sys::getline_(fs, line)) {
-              DisplayConfigVariableInfo config;
-              // std::getline (unlike ::getline) removes \\n while driver expects it in mode, so add back
-              line += '\\n';
-              size_t xpos = line.find(':');
-              size_t ypos = line.find('x');
-
-              if (xpos == string::npos || ypos == string::npos) {
-                continue;
-              }
-
-              config.x_pixels = UINT32(atoi(line.c_str() + xpos + 1));
-              config.y_pixels = UINT32(atoi(line.c_str() + ypos + 1));
-              DLOGI("Found mode %d x %d", config.x_pixels, config.y_pixels);
-              display_configs_.push_back(config);
-              display_config_strings_.push_back(string(line.c_str()));
-
-              if (curr_x_pixels == config.x_pixels && curr_y_pixels == config.y_pixels) {
-                active_config_index_ = UINT32(display_configs_.size() - 1);
-                DLOGI("Active config index %u", active_config_index_);
-              }
-            }
-          }'''
-
-          new_init_cfgs = '''void HWPrimary::InitializeConfigs() {
+          new_init_cfgs = r'''void HWPrimary::InitializeConfigs() {
             size_t curr_x_pixels = display_attributes_.x_pixels;
             size_t curr_y_pixels = display_attributes_.y_pixels;
             GetCurrentModeFromSysfs(&curr_x_pixels, &curr_y_pixels);
@@ -336,11 +287,11 @@ jobs:
             if (ReadSysfsToString(modes_path, &modes_text)) {
               size_t pos = 0;
               while (pos < modes_text.size()) {
-                size_t nl = modes_text.find('\\n', pos);
+                size_t nl = modes_text.find('\n', pos);
                 string line = (nl == string::npos) ? modes_text.substr(pos) : modes_text.substr(pos, nl - pos);
                 pos = (nl == string::npos) ? modes_text.size() : nl + 1;
                 if (line.empty()) continue;
-                line += '\\n';
+                line += '\n';
                 size_t xpos = line.find(':');
                 size_t ypos = line.find('x');
                 if (xpos == string::npos || ypos == string::npos) continue;
@@ -409,64 +360,20 @@ jobs:
               }
             }
           }'''
-          assert old_init_cfgs in src, "old_init_cfgs not found"
-          src = src.replace(old_init_cfgs, new_init_cfgs, 1)
+          src = replace_func(src, "void HWPrimary::InitializeConfigs()", new_init_cfgs)
 
-          old_get_attr = '''  if (IsResolutionSwitchEnabled()) {
-              // Overwrite only the parent portion of object
-              display_attributes->x_pixels = display_configs_.at(index).x_pixels;
-              display_attributes->y_pixels = display_configs_.at(index).y_pixels;
-            }'''
-          new_get_attr = '''  if (IsResolutionSwitchEnabled()) {
-              // Overwrite only the parent portion of object
-              display_attributes->x_pixels = display_configs_.at(index).x_pixels;
+          old_get_attr = '''display_attributes->x_pixels = display_configs_.at(index).x_pixels;
+              display_attributes->y_pixels = display_configs_.at(index).y_pixels;'''
+          new_get_attr = '''display_attributes->x_pixels = display_configs_.at(index).x_pixels;
               display_attributes->y_pixels = display_configs_.at(index).y_pixels;
               if (display_configs_.at(index).fps > 0) {
                 display_attributes->fps = display_configs_.at(index).fps;
                 display_attributes->vsync_period_ns = display_configs_.at(index).vsync_period_ns;
-              }
-            }'''
+              }'''
           assert old_get_attr in src, "old_get_attr not found"
           src = src.replace(old_get_attr, new_get_attr, 1)
 
-          old_set_attr = '''DisplayError HWPrimary::SetDisplayAttributes(uint32_t index) {
-            DisplayError ret = kErrorNone;
-
-            if (!IsResolutionSwitchEnabled()) {
-              return kErrorNotSupported;
-            }
-
-            if (index >= display_configs_.size()) {
-              return kErrorParameters;
-            }
-
-            string mode_path = string(fb_path_) + string("0/mode");
-            int fd = Sys::open_(mode_path.c_str(), O_WRONLY);
-
-            if (fd < 0) {
-              DLOGE("Opening mode failed");
-              return kErrorNotSupported;
-            }
-
-            ssize_t written = Sys::pwrite_(fd, display_config_strings_.at(index).c_str(),
-                                           display_config_strings_.at(index).length(), 0);
-            if (written > 0) {
-              DLOGI("Successfully set config %u", index);
-              PopulateHWPanelInfo();
-              PopulateDisplayAttributes();
-              UpdateMixerAttributes();
-              active_config_index_ = index;
-            } else {
-              DLOGE("Writing config index %u failed with error: %s", index, strerror(errno));
-              ret = kErrorParameters;
-            }
-
-            Sys::close_(fd);
-
-            return ret;
-          }'''
-
-          new_set_attr = '''DisplayError HWPrimary::SetDisplayAttributes(uint32_t index) {
+          new_set_attr = r'''DisplayError HWPrimary::SetDisplayAttributes(uint32_t index) {
             DisplayError ret = kErrorNone;
 
             if (!IsResolutionSwitchEnabled()) {
@@ -512,8 +419,7 @@ jobs:
                   display_attributes_.x_pixels, display_attributes_.y_pixels, display_attributes_.fps);
             return kErrorNone;
           }'''
-          assert old_set_attr in src, "old_set_attr not found"
-          src = src.replace(old_set_attr, new_set_attr, 1)
+          src = replace_func(src, "DisplayError HWPrimary::SetDisplayAttributes(", new_set_attr)
 
           with open(p, "w") as f:
               f.write(src)
@@ -545,7 +451,12 @@ jobs:
             -I /tmp/syscore_src/libutils/include
             -I /tmp/syscore_src/libcutils/include
             -I /tmp/syscore_src/libsystem/include
+            -I /tmp/syscore_src/libsync/include
             -I /tmp/logging_src/liblog/include
+            -I /tmp/native_src/libs/nativebase/include
+            -I /tmp/native_src/libs/arect/include
+            -I /tmp/native_src/libs/nativewindow/include
+            -I /tmp/native_src/include
           )
 
           CXXFLAGS=(
