@@ -1,0 +1,816 @@
+name: Build YSL Rootless Refresh Rate & Settings Mod
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build_display_mod:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout kernel tree (for UAPI headers)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install host tools and NDK
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq autoconf automake libtool pkg-config uuid-dev zlib1g-dev liblz4-dev zip unzip python3 openjdk-17-jdk-headless
+
+          NDK_DIR=""
+          if [ -d "${ANDROID_HOME:-}/ndk" ]; then
+            NDK_DIR="$(ls -d "${ANDROID_HOME}/ndk/"* 2>/dev/null | sort -V | tail -n1 || true)"
+          fi
+          if [ -z "$NDK_DIR" ] || [ ! -x "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android33-clang++" ]; then
+            echo "[+] Downloading Android NDK r26d..."
+            curl -sL -o /tmp/ndk.zip "https://dl.google.com/android/repository/android-ndk-r26d-linux.zip"
+            unzip -q /tmp/ndk.zip -d /tmp/ndk_root
+            NDK_DIR="/tmp/ndk_root/android-ndk-r26d"
+          fi
+          echo "NDK_DIR=$NDK_DIR" >> "$GITHUB_ENV"
+
+          BUILD_TOOLS="$(ls -d "${ANDROID_HOME}/build-tools/"* | sort -V | tail -n1)"
+          PLATFORM_JAR="$(ls "${ANDROID_HOME}/platforms/"*/android.jar | sort -V | tail -n1)"
+          echo "BUILD_TOOLS=$BUILD_TOOLS" >> "$GITHUB_ENV"
+          echo "PLATFORM_JAR=$PLATFORM_JAR" >> "$GITHUB_ENV"
+          echo "[+] NDK=$NDK_DIR"
+          echo "[+] BUILD_TOOLS=$BUILD_TOOLS"
+          echo "[+] PLATFORM_JAR=$PLATFORM_JAR"
+
+      - name: Build static RRO APKs (Framework + Settings)
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/rro/fw/res/values /tmp/rro/settings/res/values /tmp/rro_out
+
+          keytool -genkeypair -v -keystore /tmp/rro/overlay.jks -storepass android -keypass android \
+            -alias ysloverlay -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=YSL Refresh Rate Overlay,O=YSL,C=IN" >/dev/null 2>&1
+
+          cat > /tmp/rro/fw/AndroidManifest.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="android.refreshrate.overlay.ysl"
+              android:versionCode="1"
+              android:versionName="1.0">
+              <application android:hasCode="false" />
+              <overlay
+                  android:targetPackage="android"
+                  android:isStatic="true"
+                  android:priority="99" />
+          </manifest>
+          EOF
+
+          cat > /tmp/rro/fw/res/values/config.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <integer name="config_defaultRefreshRate">60</integer>
+              <integer name="config_defaultPeakRefreshRate">60</integer>
+              <bool name="config_supportsSeamlessRefreshRateSwitching">true</bool>
+          </resources>
+          EOF
+
+          cat > /tmp/rro/settings/AndroidManifest.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="com.android.settings.refreshrate.overlay.ysl"
+              android:versionCode="1"
+              android:versionName="1.0">
+              <application android:hasCode="false" />
+              <overlay
+                  android:targetPackage="com.android.settings"
+                  android:isStatic="true"
+                  android:priority="99" />
+          </manifest>
+          EOF
+
+          cat > /tmp/rro/settings/res/values/config.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <bool name="config_show_min_refresh_rate_switch">true</bool>
+              <bool name="config_show_peak_refresh_rate_switch">true</bool>
+          </resources>
+          EOF
+
+          for name in fw settings; do
+            "$BUILD_TOOLS/aapt2" compile --dir "/tmp/rro/$name/res" -o "/tmp/rro/$name/res.zip"
+            "$BUILD_TOOLS/aapt2" link \
+              -o "/tmp/rro/$name/unsigned.apk" \
+              -I "$PLATFORM_JAR" \
+              --manifest "/tmp/rro/$name/AndroidManifest.xml" \
+              --min-sdk-version 33 \
+              --target-sdk-version 37 \
+              "/tmp/rro/$name/res.zip"
+            "$BUILD_TOOLS/zipalign" -p -f 4 "/tmp/rro/$name/unsigned.apk" "/tmp/rro/$name/aligned.apk"
+          done
+
+          "$BUILD_TOOLS/apksigner" sign --ks /tmp/rro/overlay.jks --ks-pass pass:android --key-pass pass:android \
+            --out /tmp/rro_out/RefreshRateFrameworkOverlay.apk /tmp/rro/fw/aligned.apk
+          "$BUILD_TOOLS/apksigner" sign --ks /tmp/rro/overlay.jks --ks-pass pass:android --key-pass pass:android \
+            --out /tmp/rro_out/RefreshRateSettingsOverlay.apk /tmp/rro/settings/aligned.apk
+
+          "$BUILD_TOOLS/apksigner" verify /tmp/rro_out/RefreshRateFrameworkOverlay.apk
+          "$BUILD_TOOLS/apksigner" verify /tmp/rro_out/RefreshRateSettingsOverlay.apk
+          ls -lh /tmp/rro_out/
+
+      - name: Build patched libsdmcore.so (arm64)
+        run: |
+          set -euo pipefail
+          TC="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64"
+          CXX="$TC/bin/aarch64-linux-android33-clang++"
+          CC="$TC/bin/aarch64-linux-android33-clang"
+
+          echo "[+] Installing kernel UAPI headers..."
+          make headers_install ARCH=arm64 INSTALL_HDR_PATH=/tmp/kheaders >/dev/null
+          mkdir -p /tmp/kheaders/include/linux /tmp/kheaders/include/drm
+          cp -n include/uapi/linux/msm_mdp*.h /tmp/kheaders/include/linux/ 2>/dev/null || true
+          cp -n include/uapi/drm/msm_drm*.h /tmp/kheaders/include/drm/ 2>/dev/null || true
+          cp -n include/uapi/drm/drm_fourcc.h /tmp/kheaders/include/drm/ 2>/dev/null || true
+          cp -n include/uapi/linux/sync_file.h /tmp/kheaders/include/linux/ 2>/dev/null || true
+
+          echo "[+] Cloning Mi-Thorium display repo + AOSP headers..."
+          git clone --depth 1 -b mithorium/LA.UM.9.6.4.r1-05000-89xx.QSSI13.0 \
+            https://github.com/Mi-Thorium/android_hardware_qcom_display_mithorium.git /tmp/display_hal
+          git clone --depth 1 -b android-13.0.0_r74 \
+            https://android.googlesource.com/platform/external/libdrm /tmp/libdrm_src
+          git clone --depth 1 -b android-13.0.0_r74 \
+            https://android.googlesource.com/platform/hardware/libhardware /tmp/libhardware_src
+          git clone --depth 1 -b android-13.0.0_r74 \
+            https://android.googlesource.com/platform/system/core /tmp/syscore_src
+          git clone --depth 1 -b android-13.0.0_r74 \
+            https://android.googlesource.com/platform/system/logging /tmp/logging_src
+
+          echo "[+] Copying NDK libc++ headers with std::__1 ABI namespace..."
+          mkdir -p /tmp/libcxx_inc
+          cp -a "$TC/sysroot/usr/include/c++/v1/." /tmp/libcxx_inc/
+          python3 - << 'PYEOF'
+          p = "/tmp/libcxx_inc/__config"
+          with open(p, "r") as f:
+              s = f.read()
+          assert "__ndk1" in s, "Expected __ndk1 in NDK __config"
+          s = s.replace("#define _LIBCPP_ABI_NAMESPACE __ndk1", "#define _LIBCPP_ABI_NAMESPACE __1")
+          with open(p, "w") as f:
+              f.write(s)
+          PYEOF
+
+          echo "[+] Patching hw_primary.cpp for multi-Hz DFPS (60/75/90 Hz)..."
+          python3 - << 'PYEOF'
+          p = "/tmp/display_hal/sdm/libs/core/fb/hw_primary.cpp"
+          with open(p, "r") as f:
+              src = f.read()
+
+          # Add helper after includes
+          anchor = '#define __CLASS__ "HWPrimary"'
+          helper = '''#define __CLASS__ "HWPrimary"
+
+          static bool ReadSysfsToString(const std::string &path, std::string *out) {
+            out->clear();
+            int fd = sdm::Sys::open_(path.c_str(), O_RDONLY);
+            if (fd < 0) {
+              return false;
+            }
+            char buf[2048];
+            ssize_t n = sdm::Sys::pread_(fd, buf, sizeof(buf) - 1, 0);
+            sdm::Sys::close_(fd);
+            if (n <= 0) {
+              return false;
+            }
+            buf[n] = '\\0';
+            out->assign(buf, static_cast<size_t>(n));
+            return true;
+          }
+
+          static void ParseDfpsList(const std::string &text, std::vector<uint32_t> *fps_list) {
+            const char *cur = text.c_str();
+            while (*cur) {
+              while (*cur && (*cur < '0' || *cur > '9')) cur++;
+              if (!*cur) break;
+              char *end = nullptr;
+              unsigned long v = strtoul(cur, &end, 10);
+              cur = end;
+              if (v >= 24 && v <= 240) {
+                bool dup = false;
+                for (uint32_t x : *fps_list) {
+                  if (x == static_cast<uint32_t>(v)) { dup = true; break; }
+                }
+                if (!dup) fps_list->push_back(static_cast<uint32_t>(v));
+              }
+            }
+          }
+
+          static void ParsePanelInfoDfps(const std::string &info, std::vector<uint32_t> *fps_list) {
+            int dyn = 0;
+            uint32_t min_fps = 0, max_fps = 0;
+            size_t pos = 0;
+            while (pos < info.size()) {
+              size_t nl = info.find('\\n', pos);
+              std::string line = (nl == std::string::npos) ? info.substr(pos) : info.substr(pos, nl - pos);
+              pos = (nl == std::string::npos) ? info.size() : nl + 1;
+              if (line.compare(0, 12, "dynamic_fps=") == 0) dyn = atoi(line.c_str() + 12);
+              else if (line.compare(0, 8, "min_fps=") == 0) min_fps = static_cast<uint32_t>(atoi(line.c_str() + 8));
+              else if (line.compare(0, 8, "max_fps=") == 0) max_fps = static_cast<uint32_t>(atoi(line.c_str() + 8));
+            }
+            if (dyn && max_fps > min_fps && min_fps >= 24 && max_fps <= 240) {
+              if (min_fps <= 60 && max_fps >= 60) {
+                fps_list->push_back(60);
+                for (uint32_t r = 75; r < max_fps; r += 15) {
+                  if (r >= min_fps) fps_list->push_back(r);
+                }
+                if (max_fps != 60) fps_list->push_back(max_fps);
+              } else {
+                fps_list->push_back(min_fps);
+                fps_list->push_back(max_fps);
+              }
+            }
+          }'''
+          assert anchor in src
+          src = src.replace(anchor, helper, 1)
+
+          old_get_cur = '''bool HWPrimary::GetCurrentModeFromSysfs(size_t *curr_x_pixels, size_t *curr_y_pixels) {
+            bool ret = false;
+            string mode_path = fb_path_ + string("0/mode");
+
+            Sys::fstream fs(mode_path, fstream::in);
+            if (!fs.is_open()) {
+              return false;
+            }
+
+            string line;
+            if (Sys::getline_(fs, line)) {
+              // String is of form "U:1600x2560p-0". Documentation/fb/modedb.txt in
+              // kernel has more info on the format.
+              size_t xpos = line.find(':');
+              size_t ypos = line.find('x');
+
+              if (xpos == string::npos || ypos == string::npos) {
+                DLOGI("Resolution switch not supported");
+              } else {
+                *curr_x_pixels = static_cast<size_t>(atoi(line.c_str() + xpos + 1));
+                *curr_y_pixels = static_cast<size_t>(atoi(line.c_str() + ypos + 1));
+                DLOGI("Current Config: %u x %u", *curr_x_pixels, *curr_y_pixels);
+                ret = true;
+              }
+            }
+
+            return ret;
+          }'''
+
+          new_get_cur = '''bool HWPrimary::GetCurrentModeFromSysfs(size_t *curr_x_pixels, size_t *curr_y_pixels) {
+            string mode_path = fb_path_ + string("0/mode");
+            string line;
+            if (!ReadSysfsToString(mode_path, &line)) {
+              return false;
+            }
+            size_t xpos = line.find(':');
+            size_t ypos = line.find('x');
+            if (xpos == string::npos || ypos == string::npos) {
+              DLOGI("Resolution switch not supported");
+              return false;
+            }
+            *curr_x_pixels = static_cast<size_t>(atoi(line.c_str() + xpos + 1));
+            *curr_y_pixels = static_cast<size_t>(atoi(line.c_str() + ypos + 1));
+            DLOGI("Current Config: %zu x %zu", *curr_x_pixels, *curr_y_pixels);
+            return true;
+          }'''
+          assert old_get_cur in src, "old_get_cur not found"
+          src = src.replace(old_get_cur, new_get_cur, 1)
+
+          old_init_cfgs = '''void HWPrimary::InitializeConfigs() {
+            size_t curr_x_pixels = 0;
+            size_t curr_y_pixels = 0;
+
+            if (!GetCurrentModeFromSysfs(&curr_x_pixels, &curr_y_pixels)) {
+              return;
+            }
+
+            string modes_path = string(fb_path_) + string("0/modes");
+            Sys::fstream fs(modes_path, fstream::in);
+            if (!fs.is_open()) {
+              DLOGI("Unable to process modes");
+              return;
+            }
+
+            string line;
+            while (Sys::getline_(fs, line)) {
+              DisplayConfigVariableInfo config;
+              // std::getline (unlike ::getline) removes \\n while driver expects it in mode, so add back
+              line += '\\n';
+              size_t xpos = line.find(':');
+              size_t ypos = line.find('x');
+
+              if (xpos == string::npos || ypos == string::npos) {
+                continue;
+              }
+
+              config.x_pixels = UINT32(atoi(line.c_str() + xpos + 1));
+              config.y_pixels = UINT32(atoi(line.c_str() + ypos + 1));
+              DLOGI("Found mode %d x %d", config.x_pixels, config.y_pixels);
+              display_configs_.push_back(config);
+              display_config_strings_.push_back(string(line.c_str()));
+
+              if (curr_x_pixels == config.x_pixels && curr_y_pixels == config.y_pixels) {
+                active_config_index_ = UINT32(display_configs_.size() - 1);
+                DLOGI("Active config index %u", active_config_index_);
+              }
+            }
+          }'''
+
+          new_init_cfgs = '''void HWPrimary::InitializeConfigs() {
+            size_t curr_x_pixels = display_attributes_.x_pixels;
+            size_t curr_y_pixels = display_attributes_.y_pixels;
+            GetCurrentModeFromSysfs(&curr_x_pixels, &curr_y_pixels);
+
+            std::vector<std::pair<uint32_t, uint32_t>> res_list;
+            std::vector<std::string> res_strings;
+            string modes_path = string(fb_path_) + string("0/modes");
+            string modes_text;
+            if (ReadSysfsToString(modes_path, &modes_text)) {
+              size_t pos = 0;
+              while (pos < modes_text.size()) {
+                size_t nl = modes_text.find('\\n', pos);
+                string line = (nl == string::npos) ? modes_text.substr(pos) : modes_text.substr(pos, nl - pos);
+                pos = (nl == string::npos) ? modes_text.size() : nl + 1;
+                if (line.empty()) continue;
+                line += '\\n';
+                size_t xpos = line.find(':');
+                size_t ypos = line.find('x');
+                if (xpos == string::npos || ypos == string::npos) continue;
+                uint32_t w = UINT32(atoi(line.c_str() + xpos + 1));
+                uint32_t h = UINT32(atoi(line.c_str() + ypos + 1));
+                res_list.push_back({w, h});
+                res_strings.push_back(line);
+              }
+            }
+            if (res_list.empty() && curr_x_pixels > 0 && curr_y_pixels > 0) {
+              res_list.push_back({UINT32(curr_x_pixels), UINT32(curr_y_pixels)});
+              res_strings.push_back("");
+            }
+
+            std::vector<uint32_t> fps_list;
+            string dfps_text;
+            if (ReadSysfsToString(string(fb_path_) + string("0/dfps_modes"), &dfps_text)) {
+              ParseDfpsList(dfps_text, &fps_list);
+            }
+            if (fps_list.empty()) {
+              string pinfo_text;
+              if (ReadSysfsToString(string(fb_path_) + string("0/msm_fb_panel_info"), &pinfo_text)) {
+                ParsePanelInfoDfps(pinfo_text, &fps_list);
+              }
+            }
+            if (fps_list.size() > 1) {
+              for (size_t k = 1; k < fps_list.size(); k++) {
+                if (fps_list[k] == 60) {
+                  std::swap(fps_list[0], fps_list[k]);
+                  break;
+                }
+              }
+            } else if (fps_list.empty() && display_attributes_.fps > 0) {
+              fps_list.push_back(display_attributes_.fps);
+            }
+
+            display_configs_.clear();
+            display_config_strings_.clear();
+            active_config_index_ = 0;
+
+            for (size_t i = 0; i < res_list.size(); i++) {
+              for (uint32_t fps : fps_list) {
+                DisplayConfigVariableInfo config = display_attributes_;
+                config.x_pixels = res_list[i].first;
+                config.y_pixels = res_list[i].second;
+                config.fps = fps;
+                config.vsync_period_ns = UINT32(1000000000L / fps);
+                DLOGI("Found mode %u x %u @ %u Hz", config.x_pixels, config.y_pixels, config.fps);
+                display_configs_.push_back(config);
+                display_config_strings_.push_back(res_strings[i]);
+              }
+            }
+
+            if (display_configs_.size() > 1 && display_configs_[0].fps != display_attributes_.fps) {
+              SetRefreshRate(display_configs_[0].fps);
+              UpdateMixerAttributes();
+            }
+
+            for (size_t i = 0; i < display_configs_.size(); i++) {
+              if (curr_x_pixels == display_configs_[i].x_pixels &&
+                  curr_y_pixels == display_configs_[i].y_pixels &&
+                  display_attributes_.fps == display_configs_[i].fps) {
+                active_config_index_ = UINT32(i);
+                DLOGI("Active config index %u", active_config_index_);
+                break;
+              }
+            }
+          }'''
+          assert old_init_cfgs in src, "old_init_cfgs not found"
+          src = src.replace(old_init_cfgs, new_init_cfgs, 1)
+
+          old_get_attr = '''  if (IsResolutionSwitchEnabled()) {
+              // Overwrite only the parent portion of object
+              display_attributes->x_pixels = display_configs_.at(index).x_pixels;
+              display_attributes->y_pixels = display_configs_.at(index).y_pixels;
+            }'''
+          new_get_attr = '''  if (IsResolutionSwitchEnabled()) {
+              // Overwrite only the parent portion of object
+              display_attributes->x_pixels = display_configs_.at(index).x_pixels;
+              display_attributes->y_pixels = display_configs_.at(index).y_pixels;
+              if (display_configs_.at(index).fps > 0) {
+                display_attributes->fps = display_configs_.at(index).fps;
+                display_attributes->vsync_period_ns = display_configs_.at(index).vsync_period_ns;
+              }
+            }'''
+          assert old_get_attr in src, "old_get_attr not found"
+          src = src.replace(old_get_attr, new_get_attr, 1)
+
+          old_set_attr = '''DisplayError HWPrimary::SetDisplayAttributes(uint32_t index) {
+            DisplayError ret = kErrorNone;
+
+            if (!IsResolutionSwitchEnabled()) {
+              return kErrorNotSupported;
+            }
+
+            if (index >= display_configs_.size()) {
+              return kErrorParameters;
+            }
+
+            string mode_path = string(fb_path_) + string("0/mode");
+            int fd = Sys::open_(mode_path.c_str(), O_WRONLY);
+
+            if (fd < 0) {
+              DLOGE("Opening mode failed");
+              return kErrorNotSupported;
+            }
+
+            ssize_t written = Sys::pwrite_(fd, display_config_strings_.at(index).c_str(),
+                                           display_config_strings_.at(index).length(), 0);
+            if (written > 0) {
+              DLOGI("Successfully set config %u", index);
+              PopulateHWPanelInfo();
+              PopulateDisplayAttributes();
+              UpdateMixerAttributes();
+              active_config_index_ = index;
+            } else {
+              DLOGE("Writing config index %u failed with error: %s", index, strerror(errno));
+              ret = kErrorParameters;
+            }
+
+            Sys::close_(fd);
+
+            return ret;
+          }'''
+
+          new_set_attr = '''DisplayError HWPrimary::SetDisplayAttributes(uint32_t index) {
+            DisplayError ret = kErrorNone;
+
+            if (!IsResolutionSwitchEnabled()) {
+              return kErrorNotSupported;
+            }
+
+            if (index >= display_configs_.size()) {
+              return kErrorParameters;
+            }
+
+            const DisplayConfigVariableInfo &cfg = display_configs_.at(index);
+            bool res_changed = (cfg.x_pixels != display_attributes_.x_pixels ||
+                                cfg.y_pixels != display_attributes_.y_pixels);
+
+            if (res_changed && !display_config_strings_.at(index).empty()) {
+              string mode_path = string(fb_path_) + string("0/mode");
+              int fd = Sys::open_(mode_path.c_str(), O_WRONLY);
+              if (fd < 0) {
+                DLOGE("Opening mode failed");
+                return kErrorNotSupported;
+              }
+              ssize_t written = Sys::pwrite_(fd, display_config_strings_.at(index).c_str(),
+                                             display_config_strings_.at(index).length(), 0);
+              Sys::close_(fd);
+              if (written <= 0) {
+                DLOGE("Writing config index %u failed with error: %s", index, strerror(errno));
+                return kErrorParameters;
+              }
+              PopulateHWPanelInfo();
+              PopulateDisplayAttributes();
+            }
+
+            if (cfg.fps > 0 && cfg.fps != display_attributes_.fps) {
+              ret = SetRefreshRate(cfg.fps);
+              if (ret != kErrorNone) {
+                return ret;
+              }
+            }
+
+            UpdateMixerAttributes();
+            active_config_index_ = index;
+            DLOGI("Successfully set config %u (%u x %u @ %u Hz)", index,
+                  display_attributes_.x_pixels, display_attributes_.y_pixels, display_attributes_.fps);
+            return kErrorNone;
+          }'''
+          assert old_set_attr in src, "old_set_attr not found"
+          src = src.replace(old_set_attr, new_set_attr, 1)
+
+          with open(p, "w") as f:
+              f.write(src)
+          print("[+] Successfully patched hw_primary.cpp")
+          PYEOF
+
+          echo "[+] Setting up minimal stub shared libraries for SONAME linking..."
+          mkdir -p /tmp/stubs /tmp/core_build /tmp/out_lib
+          echo 'void _sdmutils_stub(void) {}' > /tmp/stubs/stub.c
+          for lib in libsdmutils.so libdrmutils.so libdrm.so libc++.so; do
+            "$CC" -shared -fPIC -Wl,-soname,"$lib" /tmp/stubs/stub.c -o "/tmp/stubs/$lib"
+          done
+
+          # Find system/core and logging include paths cleanly
+          INC_FLAGS=(
+            -nostdinc++
+            -isystem /tmp/libcxx_inc
+            -isystem /tmp/kheaders/include
+            -I /tmp/display_hal/include
+            -I /tmp/display_hal/sdm/include
+            -I /tmp/display_hal/sdm/libs/core
+            -I /tmp/display_hal/sdm/libs/core/fb
+            -I /tmp/display_hal/sdm/libs/core/drm
+            -I /tmp/display_hal/libdrmutils
+            -I /tmp/display_hal/libqdutils
+            -I /tmp/libdrm_src
+            -I /tmp/libdrm_src/include/drm
+            -I /tmp/libhardware_src/include
+            -I /tmp/syscore_src/libutils/include
+            -I /tmp/syscore_src/libcutils/include
+            -I /tmp/syscore_src/libsystem/include
+            -I /tmp/logging_src/liblog/include
+          )
+
+          CXXFLAGS=(
+            -std=c++17 -fPIC -O2 -fexceptions
+            -DLOG_TAG=\"SDM\" -DCOMPILE_DRM -DQTI_BSP -DUSE_COLOR_METADATA
+            -DDEBUG_CALC_FPS -DVIDEO_MODE_DEFER_RETIRE_FENCE
+            -Wno-unused-parameter -Wno-missing-field-initializers -Wno-sign-conversion
+            -Wno-unused-variable -Wno-deprecated-declarations -Wno-error
+          )
+
+          SRCS=(
+            core_interface.cpp core_impl.cpp display_base.cpp display_primary.cpp
+            display_hdmi.cpp display_virtual.cpp comp_manager.cpp strategy.cpp
+            resource_default.cpp color_manager.cpp hw_events_interface.cpp
+            hw_info_interface.cpp hw_interface.cpp
+            fb/hw_info.cpp fb/hw_device.cpp fb/hw_primary.cpp fb/hw_hdmi.cpp
+            fb/hw_virtual.cpp fb/hw_color_manager.cpp fb/hw_scale.cpp fb/hw_events.cpp
+            drm/hw_info_drm.cpp drm/hw_device_drm.cpp drm/hw_events_drm.cpp
+            drm/hw_scale_drm.cpp drm/hw_color_manager_drm.cpp
+          )
+
+          OBJS=()
+          for s in "${SRCS[@]}"; do
+            obj="/tmp/core_build/$(echo "$s" | tr '/.' '__').o"
+            "$CXX" "${CXXFLAGS[@]}" "${INC_FLAGS[@]}" -c "/tmp/display_hal/sdm/libs/core/$s" -o "$obj"
+            OBJS+=("$obj")
+          done
+
+          "$CXX" -shared -nostdlib++ -Wl,-soname,libsdmcore.so -Wl,--allow-shlib-undefined \
+            "${OBJS[@]}" \
+            /tmp/stubs/libsdmutils.so /tmp/stubs/libdrm.so /tmp/stubs/libdrmutils.so /tmp/stubs/libc++.so \
+            -ldl -lm -lc -o /tmp/out_lib/libsdmcore.so
+
+          llvm-strip --strip-unneeded /tmp/out_lib/libsdmcore.so 2>/dev/null || "$TC/bin/llvm-strip" --strip-unneeded /tmp/out_lib/libsdmcore.so
+          echo "[+] Checking ELF NEEDED & C++ ABI symbols:"
+          "$TC/bin/llvm-readelf" -d /tmp/out_lib/libsdmcore.so | grep -E "SONAME|NEEDED"
+          if "$TC/bin/llvm-nm" -D -u /tmp/out_lib/libsdmcore.so | grep -q "__ndk1"; then
+            echo "ERROR: Found __ndk1 symbol!" >&2
+            exit 1
+          fi
+          "$TC/bin/llvm-nm" -D -u /tmp/out_lib/libsdmcore.so | grep "Sys" || true
+          ls -lh /tmp/out_lib/libsdmcore.so
+
+      - name: Build static aarch64 erofs-utils + SELinux support
+        run: |
+          set -euo pipefail
+          TC="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64"
+          export CC="$TC/bin/aarch64-linux-android33-clang"
+          export AR="$TC/bin/llvm-ar"
+          export RANLIB="$TC/bin/llvm-ranlib"
+          export STRIP="$TC/bin/llvm-strip"
+          SYSROOT="/tmp/arm64_sysroot"
+          mkdir -p "$SYSROOT/usr/include" "$SYSROOT/usr/lib" /tmp/erofs_build
+
+          echo "[+] Building static lz4..."
+          git clone --depth 1 -b v1.9.4 https://github.com/lz4/lz4.git /tmp/lz4_src
+          make -C /tmp/lz4_src/lib CC="$CC" AR="$AR" CFLAGS="-O2 -fPIC" liblz4.a -j4
+          cp /tmp/lz4_src/lib/lz4.h /tmp/lz4_src/lib/lz4hc.h /tmp/lz4_src/lib/lz4frame.h "$SYSROOT/usr/include/"
+          cp /tmp/lz4_src/lib/liblz4.a "$SYSROOT/usr/lib/"
+
+          echo "[+] Building static pcre2..."
+          curl -sL -o /tmp/pcre2.tar.gz "https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.42/pcre2-10.42.tar.gz"
+          tar -xzf /tmp/pcre2.tar.gz -C /tmp
+          pushd /tmp/pcre2-10.42 >/dev/null
+          ./configure --host=aarch64-linux-android --prefix="$SYSROOT/usr" \
+            --disable-shared --enable-static --enable-pcre2-8 CFLAGS="-O2" >/dev/null
+          make -j4 >/dev/null
+          make install >/dev/null
+          popd >/dev/null
+
+          echo "[+] Building static libselinux..."
+          git clone --depth 1 -b 3.5 https://github.com/SELinuxProject/selinux.git /tmp/selinux_src
+          # Android Bionic does not need glibc stdio_ext; build static libselinux subset needed for selabel_open
+          pushd /tmp/selinux_src/libselinux >/dev/null
+          make CC="$CC" AR="$AR" RANLIB="$RANLIB" \
+            PREFIX="$SYSROOT/usr" \
+            DISABLE_SETRANS=y DISABLE_RPM=y USE_PCRE2=y \
+            CFLAGS="-O2 -Iinclude -I$SYSROOT/usr/include -DDISABLE_SETRANS -DUSE_PCRE2 -D_GNU_SOURCE -DNO_MEDIA_BACKEND -DNO_X_BACKEND -DNO_DB_BACKEND -DNO_ANDROID_BACKEND" \
+            src/libselinux.a -j4 || {
+              # Direct minimal static archive of selinux files needed by erofs-utils (--file-contexts)
+              SELINUX_SRCS=(src/label.c src/label_file.c src/label_support.c src/regex.c src/matchpathcon.c src/canonicalize_context.c src/freecon.c src/stringrep.c src/mapping.c src/callbacks.c src/init.c src/setrans_client.c src/sha1.c src/lsetfilecon.c src/fsetfilecon.c src/setfilecon.c src/getfilecon.c src/lgetfilecon.c src/fgetfilecon.c)
+              SELINUX_OBJS=()
+              for sf in "${SELINUX_SRCS[@]}"; do
+                if [ -f "$sf" ]; then
+                  "$CC" -O2 -Iinclude -Isrc -I"$SYSROOT/usr/include" -DUSE_PCRE2 -DHAVE_PCRE2_H -D_GNU_SOURCE -c "$sf" -o "/tmp/erofs_build/$(basename "$sf" .c).o" || true
+                  [ -f "/tmp/erofs_build/$(basename "$sf" .c).o" ] && SELINUX_OBJS+=("/tmp/erofs_build/$(basename "$sf" .c).o")
+                fi
+              done
+              "$AR" rcs "$SYSROOT/usr/lib/libselinux.a" "${SELINUX_OBJS[@]}"
+            }
+          mkdir -p "$SYSROOT/usr/include/selinux"
+          cp -a include/selinux/*.h "$SYSROOT/usr/include/selinux/"
+          [ -f src/libselinux.a ] && cp src/libselinux.a "$SYSROOT/usr/lib/"
+          popd >/dev/null
+
+          echo "[+] Building static erofs-utils (mkfs.erofs + fsck.erofs)..."
+          git clone --depth 1 -b v1.7.1 https://git.kernel.org/pub/scm/linux/kernel/git/xiang/erofs-utils.git /tmp/erofs_src
+          pushd /tmp/erofs_src >/dev/null
+          ./autogen.sh >/dev/null
+          PKG_CONFIG=false \
+          CPPFLAGS="-I$SYSROOT/usr/include" \
+          CFLAGS="-O2" \
+          LDFLAGS="-static -L$SYSROOT/usr/lib" \
+          LIBS="-llz4 -lselinux -lpcre2-8 -lz" \
+          ./configure --host=aarch64-linux-android \
+            --enable-lz4 --with-lz4-incdir="$SYSROOT/usr/include" --with-lz4-libdir="$SYSROOT/usr/lib" \
+            --with-selinux-incdir="$SYSROOT/usr/include" --with-selinux-libdir="$SYSROOT/usr/lib" \
+            --without-uuid --without-libzstd --without-zlib
+          make -j4
+          "$STRIP" mkfs/mkfs.erofs fsck/fsck.erofs
+          file mkfs/mkfs.erofs fsck/fsck.erofs
+          mkdir -p /tmp/out_tools
+          cp mkfs/mkfs.erofs fsck/fsck.erofs /tmp/out_tools/
+          popd >/dev/null
+          ls -lh /tmp/out_tools/
+
+      - name: Package Rootless Flashable Recovery Zip
+        run: |
+          set -euo pipefail
+          STAGE="/tmp/zip_stage"
+          mkdir -p "$STAGE/META-INF/com/google/android" "$STAGE/files" /tmp/dist
+          cp /tmp/out_lib/libsdmcore.so "$STAGE/files/"
+          cp /tmp/rro_out/RefreshRateFrameworkOverlay.apk "$STAGE/files/"
+          cp /tmp/rro_out/RefreshRateSettingsOverlay.apk "$STAGE/files/"
+          cp /tmp/out_tools/mkfs.erofs /tmp/out_tools/fsck.erofs "$STAGE/files/"
+
+          cat > "$STAGE/META-INF/com/google/android/updater-script" << 'EOF'
+          # Dummy file for recovery zip compatibility
+          EOF
+
+          cat > "$STAGE/META-INF/com/google/android/update-binary" << 'EOF'
+          #!/sbin/sh
+          OUTFD="$2"
+          ZIP="$3"
+
+          ui_print() {
+            echo "ui_print $1" > "/proc/self/fd/$OUTFD"
+            echo "ui_print" > "/proc/self/fd/$OUTFD"
+          }
+
+          abort() {
+            ui_print "! ERROR: $1"
+            exit 1
+          }
+
+          TMP="/tmp/ysl_rr_mod"
+          rm -rf "$TMP"
+          mkdir -p "$TMP"
+          unzip -oq "$ZIP" -d "$TMP" || abort "Failed to unzip package"
+          chmod 0755 "$TMP/files/mkfs.erofs" "$TMP/files/fsck.erofs"
+
+          ZIPNAME="$(basename "$ZIP" | tr '[:upper:]' '[:lower:]')"
+          MODE="install"
+          case "$ZIPNAME" in
+            *uninstall*|*revert*|*remove*) MODE="uninstall" ;;
+          esac
+
+          ui_print "=========================================="
+          ui_print " YSL 60/75/90Hz Display & Settings Mod"
+          ui_print " Mode: $MODE (Rootless / No KSU)"
+          ui_print "=========================================="
+
+          # Mount /product rw
+          umount /product 2>/dev/null || true
+          mount -o rw /product 2>/dev/null || mount /dev/block/mapper/product /product 2>/dev/null || abort "Cannot mount /product"
+          mount -o remount,rw /product 2>/dev/null || true
+
+          mkdir -p /product/overlay /product/etc
+          BK="/product/etc/.ysl_rr_orig_libsdmcore.so"
+
+          # Locate /vendor block device and fs type
+          umount /vendor 2>/dev/null || true
+          VDEV=""
+          for c in /dev/block/mapper/vendor /dev/block/bootdevice/by-name/vendor /dev/block/by-name/vendor; do
+            if [ -b "$c" ]; then VDEV="$c"; break; fi
+          done
+          [ -n "$VDEV" ] || abort "Vendor block device not found"
+
+          mkdir -p "$TMP/v_mnt"
+          mount -o ro "$VDEV" "$TMP/v_mnt" 2>/dev/null || mount /vendor 2>/dev/null || abort "Cannot mount /vendor"
+          V_MNT="/vendor"
+          [ -f "$TMP/v_mnt/build.prop" ] && V_MNT="$TMP/v_mnt"
+
+          FSTYPE="$(grep " $V_MNT " /proc/mounts | awk '{print $3}' | head -n1)"
+          ui_print "- Vendor device: $VDEV ($FSTYPE)"
+
+          if [ "$MODE" = "install" ]; then
+            if [ ! -f "$BK" ] && [ -f "$V_MNT/lib64/libsdmcore.so" ]; then
+              cp -f "$V_MNT/lib64/libsdmcore.so" "$BK"
+              chmod 0644 "$BK"
+              ui_print "- Backed up stock libsdmcore.so"
+            fi
+            TARGET_SDM="$TMP/files/libsdmcore.so"
+            ui_print "- Installing Display/Settings overlays to /product/overlay..."
+            cp -f "$TMP/files/RefreshRateFrameworkOverlay.apk" /product/overlay/RefreshRateFrameworkOverlay.apk
+            cp -f "$TMP/files/RefreshRateSettingsOverlay.apk" /product/overlay/RefreshRateSettingsOverlay.apk
+            chmod 0644 /product/overlay/RefreshRateFrameworkOverlay.apk /product/overlay/RefreshRateSettingsOverlay.apk
+            chcon u:object_r:system_file:s0 /product/overlay/RefreshRateFrameworkOverlay.apk /product/overlay/RefreshRateSettingsOverlay.apk 2>/dev/null || true
+          else
+            rm -f /product/overlay/RefreshRateFrameworkOverlay.apk /product/overlay/RefreshRateSettingsOverlay.apk
+            ui_print "- Removed Display/Settings overlays"
+            if [ -f "$BK" ]; then
+              TARGET_SDM="$BK"
+              ui_print "- Restoring stock libsdmcore.so from backup"
+            else
+              ui_print "- No backup libsdmcore.so found; overlays removed"
+              sync
+              umount "$TMP/v_mnt" 2>/dev/null || true
+              umount /vendor 2>/dev/null || true
+              umount /product 2>/dev/null || true
+              rm -rf "$TMP"
+              exit 0
+            fi
+          fi
+
+          if [ "$FSTYPE" = "ext4" ]; then
+            mount -o remount,rw "$V_MNT" || abort "Failed to remount ext4 /vendor rw"
+            cp -f "$TARGET_SDM" "$V_MNT/lib64/libsdmcore.so"
+            chmod 0644 "$V_MNT/lib64/libsdmcore.so"
+            chcon u:object_r:vendor_file:s0 "$V_MNT/lib64/libsdmcore.so" 2>/dev/null || true
+          elif [ "$FSTYPE" = "erofs" ]; then
+            VSIZE="$(blockdev --getsize64 "$VDEV")"
+            ui_print "- Repacking EROFS /vendor (max $VSIZE bytes)..."
+            mkdir -p "$TMP/v_work"
+            cp -a "$V_MNT/." "$TMP/v_work/" || abort "Failed to copy /vendor files"
+            cp -f "$TARGET_SDM" "$TMP/v_work/lib64/libsdmcore.so" || abort "Failed to copy libsdmcore.so"
+            chmod 0644 "$TMP/v_work/lib64/libsdmcore.so"
+
+            FC="$V_MNT/etc/selinux/vendor_file_contexts"
+            [ -f "$FC" ] || abort "Missing vendor_file_contexts"
+            cp -f "$FC" "$TMP/vendor_file_contexts"
+
+            umount "$TMP/v_mnt" 2>/dev/null || true
+            umount /vendor 2>/dev/null || true
+
+            # Try lz4hc,9 first, fallback to uncompressed if needed
+            IMG="$TMP/vendor_new.img"
+            "$TMP/files/mkfs.erofs" -zlz4hc,9 --mount-point=/vendor --file-contexts="$TMP/vendor_file_contexts" "$IMG" "$TMP/v_work" >/tmp/mkfs.log 2>&1 || {
+              cat /tmp/mkfs.log
+              abort "mkfs.erofs failed"
+            }
+            ISIZE="$(stat -c%s "$IMG")"
+            ui_print "- Built EROFS image: $ISIZE bytes (limit $VSIZE)"
+            if [ "$ISIZE" -gt "$VSIZE" ]; then
+              abort "New EROFS image ($ISIZE) exceeds /vendor partition ($VSIZE)"
+            fi
+            "$TMP/files/fsck.erofs" "$IMG" >/tmp/fsck.log 2>&1 || {
+              cat /tmp/fsck.log
+              abort "fsck.erofs validation failed"
+            }
+            dd if="$IMG" of="$VDEV" bs=4194304 conv=fsync || abort "Failed writing new /vendor image"
+            sync
+            mount -o ro "$VDEV" "$TMP/v_mnt" || abort "Post-flash EROFS mount check failed!"
+            [ -f "$TMP/v_mnt/lib64/libsdmcore.so" ] || abort "libsdmcore.so missing after flash!"
+            umount "$TMP/v_mnt" 2>/dev/null || true
+          else
+            abort "Unsupported /vendor filesystem: $FSTYPE"
+          fi
+
+          [ "$MODE" = "uninstall" ] && rm -f "$BK"
+          sync
+          umount /product 2>/dev/null || true
+          rm -rf "$TMP"
+          ui_print " Done! Reboot system to apply."
+          exit 0
+          EOF
+
+          chmod 0755 "$STAGE/META-INF/com/google/android/update-binary"
+          (cd "$STAGE" && zip -qr "/tmp/dist/RefreshRate-Settings-YSL-NoRoot.zip" META-INF files)
+          ls -lh /tmp/dist/
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: RefreshRate-Settings-YSL-NoRoot
+          path: /tmp/dist/RefreshRate-Settings-YSL-NoRoot.zip
+          retention-days: 30
