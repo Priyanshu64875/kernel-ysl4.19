@@ -569,7 +569,14 @@ jobs:
             *trans = raw ? strdup(raw) : NULL;
             return (raw && !*trans) ? -1 : 0;
           }
+          int security_check_context(const char *con) { (void)con; return 0; }
           int security_check_context_raw(const char *con) { (void)con; return 0; }
+          void myprintf(const char *fmt, ...) { (void)fmt; }
+          void myprintf_compat(const char *fmt, ...) { (void)fmt; }
+          int compat_validate(void *sehnd, void *contexts, const char *path, int lineno) {
+            (void)sehnd; (void)contexts; (void)path; (void)lineno;
+            return 0;
+          }
           const char *selinux_file_context_path(void) { return "/vendor/etc/selinux/vendor_file_contexts"; }
           const char *selinux_file_context_subs_path(void) { return "/dev/null"; }
           const char *selinux_file_context_subs_dist_path(void) { return "/dev/null"; }
@@ -674,6 +681,7 @@ jobs:
           ui_print "=========================================="
 
           # Mount /product rw
+          mkdir -p /product /vendor
           umount /product 2>/dev/null || true
           mount -o rw /product 2>/dev/null || mount /dev/block/mapper/product /product 2>/dev/null || abort "Cannot mount /product"
           mount -o remount,rw /product 2>/dev/null || true
@@ -752,6 +760,7 @@ jobs:
               cat /tmp/mkfs.log
               abort "mkfs.erofs failed"
             }
+            rm -rf "$TMP/v_work"
             ISIZE="$(stat -c%s "$IMG")"
             ui_print "- Built EROFS image: $ISIZE bytes (limit $VSIZE)"
             if [ "$ISIZE" -gt "$VSIZE" ]; then
@@ -762,6 +771,7 @@ jobs:
               abort "fsck.erofs validation failed"
             }
             dd if="$IMG" of="$VDEV" bs=4194304 conv=fsync || abort "Failed writing new /vendor image"
+            rm -f "$IMG"
             sync
             mount -o ro "$VDEV" "$TMP/v_mnt" || abort "Post-flash EROFS mount check failed!"
             [ -f "$TMP/v_mnt/lib64/libsdmcore.so" ] || abort "libsdmcore.so missing after flash!"
