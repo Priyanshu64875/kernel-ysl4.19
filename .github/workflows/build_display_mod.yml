@@ -742,22 +742,22 @@ jobs:
             chcon u:object_r:vendor_file:s0 "$V_MNT/lib64/libsdmcore.so" 2>/dev/null || true
           elif [ "$FSTYPE" = "erofs" ]; then
             VSIZE="$(blockdev --getsize64 "$VDEV")"
-            ui_print "- Repacking EROFS /vendor (max $VSIZE bytes)..."
-            mkdir -p "$TMP/v_work"
-            cp -a "$V_MNT/." "$TMP/v_work/" || abort "Failed to copy /vendor files"
+            ui_print "- Extracting EROFS /vendor with fsck.erofs..."
+            umount "$TMP/v_mnt" 2>/dev/null || true
+            umount /vendor 2>/dev/null || true
+            "$TMP/files/fsck.erofs" --extract="$TMP/v_work" --preserve "$VDEV" >/tmp/extract.log 2>&1 || {
+              cat /tmp/extract.log
+              abort "fsck.erofs extract failed"
+            }
             cp -f "$TARGET_SDM" "$TMP/v_work/lib64/libsdmcore.so" || abort "Failed to copy libsdmcore.so"
             chmod 0644 "$TMP/v_work/lib64/libsdmcore.so"
 
-            FC="$V_MNT/etc/selinux/vendor_file_contexts"
+            FC="$TMP/v_work/etc/selinux/vendor_file_contexts"
             [ -f "$FC" ] || abort "Missing vendor_file_contexts"
-            cp -f "$FC" "$TMP/vendor_file_contexts"
 
-            umount "$TMP/v_mnt" 2>/dev/null || true
-            umount /vendor 2>/dev/null || true
-
-            # Try lz4hc,9 first, fallback to uncompressed if needed
+            ui_print "- Repacking EROFS /vendor (max $VSIZE bytes)..."
             IMG="$TMP/vendor_new.img"
-            "$TMP/files/mkfs.erofs" -zlz4hc,9 --mount-point=/vendor --file-contexts="$TMP/vendor_file_contexts" "$IMG" "$TMP/v_work" >/tmp/mkfs.log 2>&1 || {
+            "$TMP/files/mkfs.erofs" -zlz4hc,9 -C16384 --mount-point=/vendor --file-contexts="$FC" "$IMG" "$TMP/v_work" >/tmp/mkfs.log 2>&1 || {
               cat /tmp/mkfs.log
               abort "mkfs.erofs failed"
             }

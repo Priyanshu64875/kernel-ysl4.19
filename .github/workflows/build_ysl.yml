@@ -8,6 +8,9 @@ on:
       - master
       - "mi8953/**"
       - "ysl-4.19-ksu-susfs"
+    paths-ignore:
+      - ".github/workflows/build_display_mod.yml"
+      - "*.md"
 
 permissions:
   contents: write
