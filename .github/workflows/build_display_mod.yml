@@ -557,25 +557,25 @@ jobs:
             SELINUX_OBJS+=("/tmp/erofs_build/$(basename "$sf" .c).o")
           done
           cat > /tmp/erofs_build/selinux_stub.c << 'STUBEOF'
-#include <stdlib.h>
-#include <string.h>
-const char *selinux_mnt = NULL;
-int is_selinux_enabled(void) { return 0; }
-int selinux_trans_to_raw_context(const char *trans, char **raw) {
-  *raw = trans ? strdup(trans) : NULL;
-  return (trans && !*raw) ? -1 : 0;
-}
-int selinux_raw_to_trans_context(const char *raw, char **trans) {
-  *trans = raw ? strdup(raw) : NULL;
-  return (raw && !*trans) ? -1 : 0;
-}
-int security_check_context_raw(const char *con) { (void)con; return 0; }
-const char *selinux_file_context_path(void) { return "/vendor/etc/selinux/vendor_file_contexts"; }
-const char *selinux_file_context_subs_path(void) { return "/dev/null"; }
-const char *selinux_file_context_subs_dist_path(void) { return "/dev/null"; }
-const char *selinux_file_context_homedir_path(void) { return "/dev/null"; }
-const char *selinux_file_context_local_path(void) { return "/dev/null"; }
-STUBEOF
+          #include <stdlib.h>
+          #include <string.h>
+          const char *selinux_mnt = NULL;
+          int is_selinux_enabled(void) { return 0; }
+          int selinux_trans_to_raw_context(const char *trans, char **raw) {
+            *raw = trans ? strdup(trans) : NULL;
+            return (trans && !*raw) ? -1 : 0;
+          }
+          int selinux_raw_to_trans_context(const char *raw, char **trans) {
+            *trans = raw ? strdup(raw) : NULL;
+            return (raw && !*trans) ? -1 : 0;
+          }
+          int security_check_context_raw(const char *con) { (void)con; return 0; }
+          const char *selinux_file_context_path(void) { return "/vendor/etc/selinux/vendor_file_contexts"; }
+          const char *selinux_file_context_subs_path(void) { return "/dev/null"; }
+          const char *selinux_file_context_subs_dist_path(void) { return "/dev/null"; }
+          const char *selinux_file_context_homedir_path(void) { return "/dev/null"; }
+          const char *selinux_file_context_local_path(void) { return "/dev/null"; }
+          STUBEOF
           "$CC" $SELINUX_CFLAGS -c /tmp/erofs_build/selinux_stub.c -o /tmp/erofs_build/selinux_stub.o
           SELINUX_OBJS+=(/tmp/erofs_build/selinux_stub.o)
           "$AR" rcs "$SYSROOT/usr/lib/libselinux.a" "${SELINUX_OBJS[@]}"
@@ -591,15 +591,15 @@ STUBEOF
           Cflags: -I$SYSROOT/usr/include
           PCEOF
           cat > /tmp/erofs_build/test_selabel.c << 'TESTEOF'
-#include <selinux/selinux.h>
-#include <selinux/label.h>
-int main(void) {
-  struct selabel_handle *h = selabel_open(SELABEL_CTX_FILE, 0, 0);
-  char *con = 0;
-  if (h) { selabel_lookup(h, &con, "/vendor/lib64/libsdmcore.so", 0100644); freecon(con); selabel_close(h); }
-  return 0;
-}
-TESTEOF
+          #include <selinux/selinux.h>
+          #include <selinux/label.h>
+          int main(void) {
+            struct selabel_handle *h = selabel_open(SELABEL_CTX_FILE, 0, 0);
+            char *con = 0;
+            if (h) { selabel_lookup(h, &con, "/vendor/lib64/libsdmcore.so", 0100644); freecon(con); selabel_close(h); }
+            return 0;
+          }
+          TESTEOF
           "$CC" -O2 -static -I"$SYSROOT/usr/include" /tmp/erofs_build/test_selabel.c -L"$SYSROOT/usr/lib" -lselinux -lpcre2-8 -o /tmp/erofs_build/test_selabel
           popd >/dev/null
 
