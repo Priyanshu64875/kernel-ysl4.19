@@ -622,6 +622,7 @@ jobs:
           CFLAGS="-O2" \
           LDFLAGS="-static -L$SYSROOT/usr/lib" \
           LIBS="-llz4 -lselinux -lpcre2-8" \
+          ac_cv_func_copy_file_range=no \
           ./configure --host=aarch64-linux-android \
             --enable-lz4 --with-lz4-incdir="$SYSROOT/usr/include" --with-lz4-libdir="$SYSROOT/usr/lib" \
             --with-selinux \
