@@ -546,18 +546,38 @@ jobs:
           make install >/dev/null
           popd >/dev/null
 
-          echo "[+] Building static libselinux..."
+          echo "[+] Building static libselinux (minimal selabel subset + stubs)..."
           git clone --depth 1 -b 3.5 https://github.com/SELinuxProject/selinux.git /tmp/selinux_src
           pushd /tmp/selinux_src/libselinux >/dev/null
           SELINUX_CFLAGS="-O2 -Iinclude -Isrc -I../libsepol/include -I$SYSROOT/usr/include -DPCRE2_CODE_UNIT_WIDTH=8 -DHAVE_PCRE2_H -DUSE_PCRE2 -D_GNU_SOURCE -DHAVE_STRLCPY -DDISABLE_SETRANS -DNO_MEDIA_BACKEND -DNO_X_BACKEND -DNO_DB_BACKEND -DNO_ANDROID_BACKEND"
-          SELINUX_SRCS=(src/label.c src/label_file.c src/label_support.c src/regex.c src/matchpathcon.c src/canonicalize_context.c src/freecon.c src/stringrep.c src/mapping.c src/callbacks.c src/init.c src/setrans_client.c src/sha1.c src/lsetfilecon.c src/fsetfilecon.c src/setfilecon.c src/getfilecon.c src/lgetfilecon.c src/fgetfilecon.c src/enabled.c src/check_context.c src/procattr.c src/selinux_config.c src/context.c src/policyvers.c src/sestatus.c)
+          SELINUX_SRCS=(src/label.c src/label_file.c src/label_support.c src/regex.c src/freecon.c src/callbacks.c src/sha1.c)
           SELINUX_OBJS=()
           for sf in "${SELINUX_SRCS[@]}"; do
-            if [ -f "$sf" ]; then
-              "$CC" $SELINUX_CFLAGS -c "$sf" -o "/tmp/erofs_build/$(basename "$sf" .c).o"
-              SELINUX_OBJS+=("/tmp/erofs_build/$(basename "$sf" .c).o")
-            fi
+            "$CC" $SELINUX_CFLAGS -c "$sf" -o "/tmp/erofs_build/$(basename "$sf" .c).o"
+            SELINUX_OBJS+=("/tmp/erofs_build/$(basename "$sf" .c).o")
           done
+          cat > /tmp/erofs_build/selinux_stub.c << 'STUBEOF'
+#include <stdlib.h>
+#include <string.h>
+const char *selinux_mnt = NULL;
+int is_selinux_enabled(void) { return 0; }
+int selinux_trans_to_raw_context(const char *trans, char **raw) {
+  *raw = trans ? strdup(trans) : NULL;
+  return (trans && !*raw) ? -1 : 0;
+}
+int selinux_raw_to_trans_context(const char *raw, char **trans) {
+  *trans = raw ? strdup(raw) : NULL;
+  return (raw && !*trans) ? -1 : 0;
+}
+int security_check_context_raw(const char *con) { (void)con; return 0; }
+const char *selinux_file_context_path(void) { return "/vendor/etc/selinux/vendor_file_contexts"; }
+const char *selinux_file_context_subs_path(void) { return "/dev/null"; }
+const char *selinux_file_context_subs_dist_path(void) { return "/dev/null"; }
+const char *selinux_file_context_homedir_path(void) { return "/dev/null"; }
+const char *selinux_file_context_local_path(void) { return "/dev/null"; }
+STUBEOF
+          "$CC" $SELINUX_CFLAGS -c /tmp/erofs_build/selinux_stub.c -o /tmp/erofs_build/selinux_stub.o
+          SELINUX_OBJS+=(/tmp/erofs_build/selinux_stub.o)
           "$AR" rcs "$SYSROOT/usr/lib/libselinux.a" "${SELINUX_OBJS[@]}"
           mkdir -p "$SYSROOT/usr/include/selinux" "$SYSROOT/usr/lib/pkgconfig"
           cp -a include/selinux/*.h "$SYSROOT/usr/include/selinux/"
@@ -570,6 +590,17 @@ jobs:
           Libs: -L$SYSROOT/usr/lib -lselinux -lpcre2-8
           Cflags: -I$SYSROOT/usr/include
           PCEOF
+          cat > /tmp/erofs_build/test_selabel.c << 'TESTEOF'
+#include <selinux/selinux.h>
+#include <selinux/label.h>
+int main(void) {
+  struct selabel_handle *h = selabel_open(SELABEL_CTX_FILE, 0, 0);
+  char *con = 0;
+  if (h) { selabel_lookup(h, &con, "/vendor/lib64/libsdmcore.so", 0100644); freecon(con); selabel_close(h); }
+  return 0;
+}
+TESTEOF
+          "$CC" -O2 -static -I"$SYSROOT/usr/include" /tmp/erofs_build/test_selabel.c -L"$SYSROOT/usr/lib" -lselinux -lpcre2-8 -o /tmp/erofs_build/test_selabel
           popd >/dev/null
 
           echo "[+] Building static erofs-utils (mkfs.erofs + fsck.erofs)..."
@@ -587,7 +618,7 @@ jobs:
           ./configure --host=aarch64-linux-android \
             --enable-lz4 --with-lz4-incdir="$SYSROOT/usr/include" --with-lz4-libdir="$SYSROOT/usr/lib" \
             --with-selinux \
-            --without-uuid --without-libzstd --without-zlib
+            --without-uuid --without-libzstd --without-zlib || { cat config.log; exit 1; }
           make -j4
           "$STRIP" mkfs/mkfs.erofs fsck/fsck.erofs
           file mkfs/mkfs.erofs fsck/fsck.erofs
